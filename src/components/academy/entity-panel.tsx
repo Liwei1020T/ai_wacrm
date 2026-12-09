@@ -1,6 +1,7 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useTableRefresh } from '@/hooks/use-table-refresh'
 import { ArrowDown, ArrowUp, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -93,6 +94,9 @@ export function EntityPanel({ entity }: { entity: EntityName }) {
   }, [config, entity, page])
 
   useEffect(() => { void Promise.resolve().then(load) }, [load])
+  // Entity names are table names; referenced tables refresh the option labels too.
+  const liveTables = useMemo(() => [entity, ...new Set(config.fields.flatMap(f => f.ref ? [f.ref] : []))], [entity, config])
+  useTableRefresh(liveTables, load)
 
   async function save(event: React.FormEvent) {
     event.preventDefault()

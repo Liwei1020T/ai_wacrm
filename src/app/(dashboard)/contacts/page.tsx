@@ -62,6 +62,9 @@ import {
   contactSearchPattern,
 } from '@/lib/contacts/search-filter';
 import { pageAfterRangeError, pageAfterShrink } from '@/lib/contacts/page-bounds';
+import { useTableRefresh } from '@/hooks/use-table-refresh';
+
+const LIVE_TABLES = ['contacts'] as const;
 
 const PAGE_SIZE = 25;
 
@@ -242,6 +245,7 @@ export default function ContactsPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchContacts();
   }, [fetchContacts]);
+  useTableRefresh(LIVE_TABLES, fetchContacts);
 
   function openAddForm() {
     setEditContact(null);

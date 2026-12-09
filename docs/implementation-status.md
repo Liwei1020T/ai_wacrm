@@ -264,3 +264,9 @@ Owner decisions: a class with no age range takes any age; a clearly adult studen
 - Public `/privacy` page in English, Chinese and Malay, linked from the login page. It covers the PDPA notice items: data collected, purposes, AI replies with human takeover, children's data, recipients (coaches, WhatsApp/Meta, hosting, AI provider, possibly outside Malaysia), retention per the owner's default, access/correction/deletion rights with a 21-day reply, and security. The legal entity, registration number and privacy contact are placeholders in `OPERATOR` until the owner supplies them. Not reviewed by a lawyer.
 - Gates: tsc clean; vitest 179 files / 1,831 tests; eslint clean on the changed files. Image rebuilt; `/privacy` returns 200 signed out and renders in the browser.
 
+## Live updates on Trials, Academy and Contacts (2026-12-10)
+
+- Migration 098 adds the Trials, Academy and Contacts tables to the `supabase_realtime` publication. `useTableRefresh` (`src/hooks/use-table-refresh.ts`) subscribes a page to its tables and reloads its data 400 ms after a change; realtime applies each table's account-member SELECT policy, so only the user's own account triggers reloads. Inbox, notifications and presence were already live.
+- Live check in the browser: a row inserted from outside the page appeared on Academy → Areas and on Contacts without a reload, and disappeared again when deleted. The Trials page loaded with no console errors; a live booking change on it was not exercised (same hook). Test rows removed.
+- Gates: tsc clean; vitest 179 files / 1,831 tests; eslint clean on the changed files; verify-clean-migrations 96 migrations, all fixtures and both race checks passed. Image rebuilt; WAHA not touched.
+

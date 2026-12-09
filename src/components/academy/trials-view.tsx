@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import { useTableRefresh } from '@/hooks/use-table-refresh'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -32,6 +33,8 @@ const TONE: Record<string, string> = {
 const Status = ({ value }: { value: string }) =>
   <Badge variant="outline" className={TONE[value]}>{value.replace('_', ' ').toLowerCase()}</Badge>
 
+const LIVE_TABLES = ['trial_bookings', 'action_items', 'coach_notifications', 'class_sessions', 'students'] as const
+
 export function TrialsView() {
   const canEdit = useCan('edit-settings')
   const [data, setData] = useState<Data | null>(null)
@@ -58,6 +61,7 @@ export function TrialsView() {
     setStudents(st?.rows ?? [])
   }, [page])
   useEffect(() => { void Promise.resolve().then(load) }, [load])
+  useTableRefresh(LIVE_TABLES, load)
 
   if (!data) {
     return failed ? <p role="alert" className="text-sm text-destructive">Could not load. <button className="underline" onClick={() => void load()}>Retry</button></p>
