@@ -173,6 +173,9 @@ function LoginPageInner() {
             </Link>
           </p>
           )}
+          <p className="mt-4 text-center text-xs text-muted-foreground">
+            <Link href="/privacy" className="hover:text-foreground">Privacy Policy · 隐私政策 · Dasar Privasi</Link>
+          </p>
         </CardContent>
       </Card>
     </div>

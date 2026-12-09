@@ -259,3 +259,8 @@ Owner decisions: a class with no age range takes any age; a clearly adult studen
 - **SPEC §20 defaults** confirmed by the owner and recorded in SPEC §20. A privacy-policy text is still needed before going public.
 - Gates: tsc clean; vitest 179 files / 1,831 tests; eslint 0 errors (43 warnings); verify-clean-migrations, all 11 fixtures and both race checks passed. Migration 097 applied locally and the wacrm image rebuilt; WAHA not touched.
 
+## Privacy policy page (2026-12-10)
+
+- Public `/privacy` page in English, Chinese and Malay, linked from the login page. It covers the PDPA notice items: data collected, purposes, AI replies with human takeover, children's data, recipients (coaches, WhatsApp/Meta, hosting, AI provider, possibly outside Malaysia), retention per the owner's default, access/correction/deletion rights with a 21-day reply, and security. The legal entity, registration number and privacy contact are placeholders in `OPERATOR` until the owner supplies them. Not reviewed by a lawyer.
+- Gates: tsc clean; vitest 179 files / 1,831 tests; eslint clean on the changed files. Image rebuilt; `/privacy` returns 200 signed out and renders in the browser.
+
