@@ -85,6 +85,22 @@ create policy ai_test_questions_insert on public.ai_test_questions for insert to
   with check (public.is_account_member(account_id, 'admin') and created_by = auth.uid() and status = 'PENDING'
     and reply is null and handoff is null and sources = '[]' and claimed_at is null and answered_at is null);
 revoke all on public.ai_test_questions from anon, authenticated;
+
+-- Each question costs a model call: cap it here, since admins can insert through the REST API too.
+create or replace function public.limit_ai_test_questions()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  perform pg_advisory_xact_lock(hashtext('ai_test_questions'), hashtext(new.account_id::text));
+  if (select count(*) from public.ai_test_questions
+      where account_id = new.account_id and created_at > now() - interval '24 hours') >= 100 then
+    raise exception 'Test limit reached (100 per day)' using errcode = 'P0001';
+  end if;
+  return new;
+end $$;
+revoke all on function public.limit_ai_test_questions() from public, anon, authenticated;
+drop trigger if exists limit_ai_test_questions on public.ai_test_questions;
+create trigger limit_ai_test_questions before insert on public.ai_test_questions
+  for each row execute function public.limit_ai_test_questions();
 grant select, insert on public.ai_test_questions to authenticated;
 
 -- Worker: oldest open question; a crashed claim is retried after two minutes, and anything

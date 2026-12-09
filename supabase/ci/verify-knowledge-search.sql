@@ -42,6 +42,14 @@ begin
   if not public.finish_ai_test_question(q.id, 'Yes, bring one.', null, '[{"title":"Bring"}]') then raise exception 'finish failed'; end if;
   if public.finish_ai_test_question(q.id, 'again', null, '[]') is not null then raise exception 'finished twice'; end if;
   if (select status from public.ai_test_questions where id = q.id) <> 'DONE' then raise exception 'not done'; end if;
+  insert into public.ai_test_questions(account_id, created_by, question)
+  select acc, u, 'filler ' || g from generate_series(1, 100 - (select count(*) from public.ai_test_questions where account_id = acc)) g;
+  begin
+    insert into public.ai_test_questions(account_id, created_by, question) values (acc, u, 'one too many');
+    raise exception 'daily test limit not enforced';
+  exception when raise_exception then
+    if sqlerrm not like 'Test limit%' then raise; end if;
+  end;
   if public.get_agent_test_context(acc) ? 'phone' and public.get_agent_test_context(acc)->>'phone' is not null then
     raise exception 'test context carries a phone';
   end if;
