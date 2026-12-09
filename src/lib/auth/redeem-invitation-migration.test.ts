@@ -14,6 +14,8 @@ const tablesWithoutDomainData = new Set([
   "account_invitations",
   "member_presence",
   "pending_message_statuses",
+  // Admin test questions to the AI (migration 099) are disposable.
+  "ai_test_questions",
 ]);
 
 function accountScopedTables(): Set<string> {

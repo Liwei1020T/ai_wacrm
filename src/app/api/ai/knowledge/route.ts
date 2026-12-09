@@ -8,6 +8,7 @@ import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit
 import { loadEmbeddingsKey } from '@/lib/ai/config'
 import { ingestDocument, type IngestResult } from '@/lib/ai/knowledge'
 import { AiError } from '@/lib/ai/types'
+import { parseKnowledgeMeta } from '@/lib/ai/knowledge-meta'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('Api')
@@ -22,7 +23,7 @@ export async function GET() {
     const { supabase, accountId } = await getCurrentAccount()
     const { data, error } = await supabase
       .from('ai_knowledge_documents')
-      .select('id, title, updated_at')
+      .select('id, title, content, category, language, enabled, updated_at')
       .eq('account_id', accountId)
       .order('updated_at', { ascending: false })
     if (error) {
@@ -59,10 +60,12 @@ export async function POST(request: Request) {
         { status: 400 },
       )
     }
+    const { meta, error: metaError } = parseKnowledgeMeta(body)
+    if (metaError) return NextResponse.json({ error: metaError }, { status: 400 })
 
     const { data: doc, error } = await supabase
       .from('ai_knowledge_documents')
-      .insert({ account_id: accountId, created_by: userId, title, content })
+      .insert({ account_id: accountId, created_by: userId, title, content, ...meta })
       .select('id')
       .single()
     if (error || !doc) {

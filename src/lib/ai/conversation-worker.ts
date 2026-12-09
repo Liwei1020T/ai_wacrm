@@ -6,6 +6,12 @@ import type { ChatMessage } from './types'
 
 export type ModelInput = { messages: ChatMessage[]; business: Omit<AgentContext, 'accountId'> & { knowledge: string[] } }
 
+/** What the model sees of the account: the coach's phone goes only into the server-rendered confirmation. */
+export function modelBusiness(business: Omit<AgentContext, 'accountId'>, knowledge: string[]): ModelInput['business'] {
+  const sessions = business.sessions.map(session => ({ ...session, coach: session.coach && { name: session.coach.name, phone: null } }))
+  return { ...business, sessions, confirmationTemplate: undefined, knowledge }
+}
+
 export async function processNextConversation(
   db: SupabaseClient,
   generate: (input: ModelInput, signal: AbortSignal) => Promise<unknown>,
@@ -53,9 +59,7 @@ export async function processNextConversation(
       p_account_id: accountId, p_query: last.content.slice(0, 500), p_match_count: 5,
     })
     const knowledge = ((matches.data ?? []) as { content: string }[]).map(row => row.content)
-    // The model may name the coach; the coach's phone goes only into the server-rendered confirmation.
-    const sessions = business.sessions.map(session => ({ ...session, coach: session.coach && { name: session.coach.name, phone: null } }))
-    const output = await generate({ messages, business: { ...business, sessions, confirmationTemplate: undefined, knowledge } }, AbortSignal.timeout(30_000))
+    const output = await generate({ messages, business: modelBusiness(business, knowledge) }, AbortSignal.timeout(30_000))
     turn = checkReplyLanguage(last.content, planTurn(output, { accountId, ...business }))
   } catch {
     const failure = await db.rpc('fail_conversation_work', lease)

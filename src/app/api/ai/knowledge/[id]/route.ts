@@ -8,6 +8,7 @@ import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit
 import { loadEmbeddingsKey } from '@/lib/ai/config'
 import { ingestDocument, type IngestResult } from '@/lib/ai/knowledge'
 import { AiError } from '@/lib/ai/types'
+import { parseKnowledgeMeta } from '@/lib/ai/knowledge-meta'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('Api')
@@ -23,7 +24,7 @@ export async function GET(_request: Request, { params }: Params) {
     const { id } = await params
     const { data, error } = await supabase
       .from('ai_knowledge_documents')
-      .select('id, title, content, updated_at')
+      .select('id, title, content, category, language, enabled, updated_at')
       .eq('account_id', accountId)
       .eq('id', id)
       .maybeSingle()
@@ -52,7 +53,9 @@ export async function PATCH(request: Request, { params }: Params) {
     const body = await request.json().catch(() => null)
     const title = typeof body?.title === 'string' ? body.title.trim() : undefined
     const content = typeof body?.content === 'string' ? body.content.trim() : undefined
-    if (title === undefined && content === undefined) {
+    const { meta, error: metaError } = parseKnowledgeMeta(body)
+    if (metaError) return NextResponse.json({ error: metaError }, { status: 400 })
+    if (title === undefined && content === undefined && Object.keys(meta).length === 0) {
       return NextResponse.json({ error: t('ai.knowledge.nothingToUpdate') }, { status: 400 })
     }
     if (title !== undefined && !title) {
@@ -62,7 +65,7 @@ export async function PATCH(request: Request, { params }: Params) {
       return NextResponse.json({ error: t('ai.knowledge.contentEmpty') }, { status: 400 })
     }
 
-    const update: Record<string, string> = {}
+    const update: Record<string, string | boolean | null> = { ...meta }
     if (title !== undefined) update.title = title
     if (content !== undefined) update.content = content
 

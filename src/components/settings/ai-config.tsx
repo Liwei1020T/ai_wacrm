@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { Loader2, Sparkles, CheckCircle2, Trash2, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
 import { canEditSettings } from '@/lib/auth/roles';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -25,7 +25,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { SettingsPanelHead } from './settings-panel-head';
-import { AiKnowledgeCard } from './ai-knowledge';
+import Link from 'next/link';
 import { AI_PROVIDER_DEFAULT_MODEL } from '@/lib/ai/defaults';
 import type { AiProvider } from '@/lib/ai/types';
 import type { AccountMember } from '@/types';
@@ -459,13 +459,14 @@ export function AiConfig() {
                   {t('autoReply')}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  {t('autoReplyDesc')}
+                  {/* Art Sport: customer replies come from the Hermes agent; this upstream bot never sends here. */}
+                  Off in this installation. Customer replies are handled by the Art Sport AI; manage what it knows in Academy → Knowledge base.
                 </p>
               </div>
               <Switch aria-label={t('autoReply')}
-                checked={autoReplyEnabled}
+                checked={false}
                 onCheckedChange={setAutoReplyEnabled}
-                disabled={disabled || !isActive}
+                disabled
               />
             </div>
 
@@ -522,15 +523,14 @@ export function AiConfig() {
           </CardContent>
         </Card>
 
-        <AiKnowledgeCard
-          accountId={accountId}
-          canEdit={canEdit}
-          hasEmbeddingsKey={
-            embeddingsKeyEdited
-              ? embeddingsKey.trim().length > 0
-              : hasStoredEmbeddingsKey
-          }
-        />
+        <Card>
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4">
+            <p className="text-sm text-muted-foreground">
+              The knowledge base the WhatsApp AI uses is managed in Academy, with categories, on/off per document and a test box.
+            </p>
+            <Link href="/academy?tab=knowledge_base" className={buttonVariants({ variant: 'outline' })}>Open knowledge base</Link>
+          </CardContent>
+        </Card>
 
         <div className="flex items-center justify-between">
           {configured ? (

@@ -1,0 +1,213 @@
+'use client'
+
+import { useCallback, useEffect, useState } from 'react'
+import { Search } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { useCan } from '@/hooks/use-can'
+import { useTableRefresh } from '@/hooks/use-table-refresh'
+import { KNOWLEDGE_CATEGORIES, KNOWLEDGE_LANGUAGES } from '@/lib/ai/knowledge-meta'
+import { cn } from '@/lib/utils'
+import { ActionButton } from './action-button'
+import { api, FIELD_CLASS, malaysiaTime } from './api'
+
+type Doc = { id: string; title: string; content: string; category: string; language: string | null; enabled: boolean; updated_at: string }
+type Test = { id: string; question: string; status: string; reply: string | null; handoff: string | null; sources: { title: string }[]; created_at: string }
+type Draft = { id: string | null; title: string; content: string; category: string; language: string; enabled: boolean }
+
+const CATEGORY: Record<string, string> = { FAQ: 'FAQ', POLICY: 'Policy', CLASS: 'Class info', GENERAL: 'General' }
+const LANGUAGE: Record<string, string> = { en: 'English', zh: '中文', ms: 'Bahasa Melayu' }
+const LIVE_TABLES = ['ai_knowledge_documents', 'ai_test_questions'] as const
+const EMPTY: Draft = { id: null, title: '', content: '', category: 'FAQ', language: '', enabled: true }
+
+export function KnowledgeBasePanel() {
+  const canEdit = useCan('edit-settings')
+  const [docs, setDocs] = useState<Doc[] | null>(null)
+  const [tests, setTests] = useState<Test[]>([])
+  const [failed, setFailed] = useState(false)
+  const [filter, setFilter] = useState('')
+  const [category, setCategory] = useState('')
+  const [question, setQuestion] = useState('')
+  const [editing, setEditing] = useState<Draft | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const load = useCallback(async () => {
+    const [list, recent] = await Promise.all([
+      api<{ documents: Doc[] }>('/api/ai/knowledge'),
+      api<{ questions: Test[] }>('/api/ai/knowledge/test'),
+    ])
+    setFailed(!list)
+    if (list) setDocs(list.documents)
+    if (recent) setTests(recent.questions)
+  }, [])
+  useEffect(() => { void Promise.resolve().then(load) }, [load])
+  useTableRefresh(LIVE_TABLES, load)
+
+  const needle = filter.trim().toLowerCase()
+  const visible = docs?.filter(d => (!category || d.category === category)
+    && (!needle || d.title.toLowerCase().includes(needle) || d.content.toLowerCase().includes(needle)))
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault()
+    if (!editing) return
+    setBusy(true)
+    const body = { title: editing.title, content: editing.content, category: editing.category, language: editing.language || null, enabled: editing.enabled }
+    const result = await api<{ warning?: string }>(editing.id ? `/api/ai/knowledge/${editing.id}` : '/api/ai/knowledge', editing.id ? 'PATCH' : 'POST', body)
+    setBusy(false)
+    if (!result) return
+    if (result.warning) toast.warning(result.warning)
+    else toast.success('Saved')
+    setEditing(null)
+    await load()
+  }
+
+  return (
+    <section aria-label="Knowledge base" className="space-y-6">
+      <div className="space-y-3 rounded-lg border border-border p-4">
+        <div>
+          <h2 className="text-sm font-medium">Try a question</h2>
+          <p className="text-sm text-muted-foreground">
+            Ask what a parent might ask. The real AI answers with today&apos;s classes, prices and the enabled documents below. Nothing is sent to WhatsApp.
+          </p>
+        </div>
+        {canEdit && (
+          <form className="flex gap-2" onSubmit={async e => {
+            e.preventDefault()
+            if (await api('/api/ai/knowledge/test', 'POST', { question })) { setQuestion(''); await load() }
+          }}>
+            <input aria-label="Test question" placeholder="e.g. 试课要带什么？" maxLength={500} required value={question}
+              onChange={e => setQuestion(e.target.value)} className={FIELD_CLASS} />
+            <Button type="submit" disabled={!question.trim()}>Ask</Button>
+          </form>
+        )}
+        {tests.length > 0 && (
+          <ul className="space-y-2">
+            {tests.map(t => (
+              <li key={t.id} className="rounded-md bg-muted/50 p-3 text-sm">
+                <p className="font-medium">{t.question}</p>
+                {t.status === 'PENDING' || t.status === 'PROCESSING'
+                  ? <p role="status" className="text-muted-foreground motion-safe:animate-pulse">AI is answering…</p>
+                  : t.status === 'FAILED'
+                    ? <p className="text-destructive">No answer (the model failed or timed out). Try again.</p>
+                    : (
+                      <>
+                        {t.reply && <p className="mt-1 whitespace-pre-wrap">{t.reply}</p>}
+                        {t.handoff && <p className="mt-1 text-amber-600 dark:text-amber-400">Would hand this chat to staff ({t.handoff}).</p>}
+                      </>
+                    )}
+                {t.status === 'DONE' && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {t.sources.length ? `Used: ${[...new Set(t.sources.map(s => s.title))].join(' · ')}` : 'No knowledge document matched.'}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative w-full max-w-xs">
+            <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+            <input aria-label="Search knowledge" placeholder="Search…" value={filter} onChange={e => setFilter(e.target.value)} className={`${FIELD_CLASS} pl-8`} />
+          </div>
+          <select aria-label="Category" value={category} onChange={e => setCategory(e.target.value)} className={cn(FIELD_CLASS, 'w-auto')}>
+            <option value="">All categories</option>
+            {KNOWLEDGE_CATEGORIES.map(c => <option key={c} value={c}>{CATEGORY[c]}</option>)}
+          </select>
+          {visible && <span role="status" className="text-sm text-muted-foreground tabular-nums">{visible.length} documents</span>}
+          <div className="flex-1" />
+          {canEdit && <Button onClick={() => setEditing(EMPTY)}>Add document</Button>}
+        </div>
+
+        {failed ? <p role="alert" className="text-sm text-destructive">Could not load. <button className="underline" onClick={() => void load()}>Retry</button></p>
+          : !visible ? <div role="status" aria-label="Loading" className="h-24 rounded-lg bg-muted motion-safe:animate-pulse" />
+          : visible.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+              {docs!.length ? 'No documents match.' : 'No documents yet. Add FAQs, rules and class descriptions the AI may use. Prices and timetables come from Academy records, not from here.'}
+            </p>
+          ) : (
+            <div className="overflow-x-auto rounded-lg border border-border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Title</TableHead><TableHead>Category</TableHead><TableHead>Language</TableHead>
+                    <TableHead>AI uses it</TableHead><TableHead>Updated</TableHead>
+                    {canEdit && <TableHead><span className="sr-only">Actions</span></TableHead>}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {visible.map(d => (
+                    <TableRow key={d.id} className={d.enabled ? undefined : 'text-muted-foreground'}>
+                      <TableCell className="max-w-72 truncate" title={d.title}>{d.title}</TableCell>
+                      <TableCell>{CATEGORY[d.category] ?? d.category}</TableCell>
+                      <TableCell>{d.language ? LANGUAGE[d.language] : 'Any'}</TableCell>
+                      <TableCell>
+                        <input type="checkbox" aria-label={`AI uses ${d.title}`} checked={d.enabled} disabled={!canEdit}
+                          onChange={async e => { if (await api(`/api/ai/knowledge/${d.id}`, 'PATCH', { enabled: e.target.checked })) await load() }} />
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">{malaysiaTime(d.updated_at)}</TableCell>
+                      {canEdit && (
+                        <TableCell className="text-right whitespace-nowrap">
+                          <Button size="sm" variant="ghost" onClick={() => setEditing({ ...d, language: d.language ?? '' })}>Edit</Button>
+                          <ActionButton size="sm" variant="ghost" onClick={async () => {
+                            if (window.confirm(`Delete "${d.title}"?`) && await api(`/api/ai/knowledge/${d.id}`, 'DELETE')) await load()
+                          }}>Delete</ActionButton>
+                        </TableCell>
+                      )}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+      </div>
+
+      <Dialog open={editing !== null} onOpenChange={open => !open && setEditing(null)}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader><DialogTitle>{editing?.id ? 'Edit document' : 'Add document'}</DialogTitle></DialogHeader>
+          {editing && (
+            <form onSubmit={save} className="space-y-3">
+              <div className="space-y-1">
+                <label htmlFor="kb-title" className="text-sm font-medium">Title *</label>
+                <input id="kb-title" required maxLength={200} value={editing.title} onChange={e => setEditing({ ...editing, title: e.target.value })} className={FIELD_CLASS} />
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <label htmlFor="kb-category" className="text-sm font-medium">Category</label>
+                  <select id="kb-category" value={editing.category} onChange={e => setEditing({ ...editing, category: e.target.value })} className={FIELD_CLASS}>
+                    {KNOWLEDGE_CATEGORIES.map(c => <option key={c} value={c}>{CATEGORY[c]}</option>)}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="kb-language" className="text-sm font-medium">Language</label>
+                  <select id="kb-language" value={editing.language} onChange={e => setEditing({ ...editing, language: e.target.value })} className={FIELD_CLASS}>
+                    <option value="">Any / mixed</option>
+                    {KNOWLEDGE_LANGUAGES.map(l => <option key={l} value={l}>{LANGUAGE[l]}</option>)}
+                  </select>
+                </div>
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="kb-content" className="text-sm font-medium">Content *</label>
+                <textarea id="kb-content" required rows={12} value={editing.content} onChange={e => setEditing({ ...editing, content: e.target.value })}
+                  className={`${FIELD_CLASS} h-auto py-2`} />
+                <p className="text-xs text-muted-foreground">Write it the way you would explain it to a parent. Do not put prices or class times here; the AI takes them from Academy.</p>
+              </div>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={editing.enabled} onChange={e => setEditing({ ...editing, enabled: e.target.checked })} />
+                AI uses this document
+              </label>
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setEditing(null)}>Cancel</Button>
+                <Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+    </section>
+  )
+}

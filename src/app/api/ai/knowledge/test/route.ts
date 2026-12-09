@@ -1,0 +1,57 @@
+import { NextResponse } from 'next/server'
+import { getCurrentAccount, requireRole, toErrorResponse } from '@/lib/auth/account'
+import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
+
+// Each test question costs one real model call; the worker answers it (migration 099).
+const DAILY_LIMIT = 100
+
+/** GET /api/ai/knowledge/test — the account's latest test questions (any member). */
+export async function GET() {
+  try {
+    const { supabase, accountId } = await getCurrentAccount()
+    const { data, error } = await supabase
+      .from('ai_test_questions')
+      .select('id, question, status, reply, handoff, sources, created_at')
+      .eq('account_id', accountId)
+      .order('created_at', { ascending: false })
+      .limit(10)
+    if (error) return NextResponse.json({ error: 'Could not load test questions' }, { status: 500 })
+    return NextResponse.json({ questions: data ?? [] })
+  } catch (err) {
+    return toErrorResponse(err)
+  }
+}
+
+/** POST /api/ai/knowledge/test { question } (admin+) — queue a question for the real agent. */
+export async function POST(request: Request) {
+  try {
+    const { supabase, accountId, userId } = await requireRole('admin')
+    const limit = checkRateLimit(`ai-kb-test:${userId}`, RATE_LIMITS.adminAction)
+    if (!limit.success) return rateLimitResponse(limit)
+
+    const body = await request.json().catch(() => null)
+    const question = typeof body?.question === 'string' ? body.question.trim() : ''
+    if (!question || question.length > 500) {
+      return NextResponse.json({ error: 'Enter a question of up to 500 characters' }, { status: 400 })
+    }
+    const since = new Date(Date.now() - 24 * 3600_000).toISOString()
+    const { count, error: countError } = await supabase
+      .from('ai_test_questions')
+      .select('id', { count: 'exact', head: true })
+      .eq('account_id', accountId)
+      .gte('created_at', since)
+    if (countError) return NextResponse.json({ error: 'Could not queue the question' }, { status: 500 })
+    if ((count ?? 0) >= DAILY_LIMIT) {
+      return NextResponse.json({ error: `Test limit reached (${DAILY_LIMIT} per day)` }, { status: 429 })
+    }
+    const { data, error } = await supabase
+      .from('ai_test_questions')
+      .insert({ account_id: accountId, created_by: userId, question })
+      .select('id')
+      .single()
+    if (error || !data) return NextResponse.json({ error: 'Could not queue the question' }, { status: 500 })
+    return NextResponse.json({ id: data.id })
+  } catch (err) {
+    return toErrorResponse(err)
+  }
+}

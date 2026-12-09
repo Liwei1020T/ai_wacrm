@@ -4,18 +4,20 @@ import { Suspense, useEffect, useRef } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { EntityPanel } from '@/components/academy/entity-panel'
 import { ConnectionsPanel, KnowledgePanel, SettingsPanel } from '@/components/academy/operations-panels'
+import { KnowledgeBasePanel } from '@/components/academy/knowledge-base-panel'
 import { useCan } from '@/hooks/use-can'
 import { cn } from '@/lib/utils'
 import { ENTITIES, type EntityName } from '@/lib/academy/entities'
 
-const EXTRA = { knowledge: 'Knowledge (Notion)', connections: 'WAHA connections', settings: 'AI settings' }
+const EXTRA = { knowledge_base: 'Knowledge base', knowledge: 'Notion import', connections: 'WAHA connections', settings: 'AI settings' }
 type Tab = EntityName | keyof typeof EXTRA
 
 const GROUPS: { label: string; tabs: Tab[]; admin?: boolean }[] = [
   { label: 'Catalogue', tabs: ['areas', 'venues', 'class_types', 'pricing_plans'] },
   { label: 'Timetable', tabs: ['schedules', 'class_sessions', 'coaches', 'coach_assignments'] },
   { label: 'Families', tabs: ['students'] },
-  { label: 'Operations', tabs: ['knowledge', 'connections', 'settings'], admin: true },
+  { label: 'Knowledge', tabs: ['knowledge_base', 'knowledge'], admin: true },
+  { label: 'Operations', tabs: ['connections', 'settings'], admin: true },
 ]
 const labelOf = (tab: Tab) => tab in EXTRA ? EXTRA[tab as keyof typeof EXTRA] : ENTITIES[tab as EntityName].label
 
@@ -62,7 +64,8 @@ function Academy() {
         ))}
       </nav>
       <div className="min-w-0 flex-1 space-y-3">
-        {tab === 'knowledge' ? <KnowledgePanel />
+        {tab === 'knowledge_base' ? <KnowledgeBasePanel />
+          : tab === 'knowledge' ? <KnowledgePanel />
           : tab === 'connections' ? <ConnectionsPanel />
           : tab === 'settings' ? <SettingsPanel />
           : <EntityPanel key={tab} entity={tab} />}

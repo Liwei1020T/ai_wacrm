@@ -49,6 +49,8 @@ The user authorized local Phase 1 work while Phase 0 external acceptance is pend
 - [x] Public sign-up disabled; sign-up only through invitations (migration 097).
 - [x] SPEC §20 defaults confirmed by the owner (2026-12-10).
 - [x] Privacy policy draft at `/privacy` (en/zh/ms).
+- [x] Live updates on Trials, Academy and Contacts.
+- [x] Knowledge base in Academy with categories, on/off and a real-agent test box.
 - [ ] Fill the legal entity, registration number and privacy contact in `src/app/privacy/page.tsx`.
 - [ ] Restart WAHA at a time the owner picks so `waha-egress` applies.
 

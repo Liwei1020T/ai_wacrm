@@ -3,6 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { createClient } from '@supabase/supabase-js'
 import { dispatchNextCoachNotification } from './coach-worker.ts'
 import { processNextConversation } from './conversation-worker.ts'
+import { answerNextTestQuestion } from './test-question-worker.ts'
 import { dispatchNextAiReply } from './outbound-worker.ts'
 import { sendMetaAiReply } from '../whatsapp/meta-ai-send.ts'
 import { sendMetaCoachNotice } from '../whatsapp/meta-coach-send.ts'
@@ -75,6 +76,7 @@ async function main() {
 
   await Promise.all([
     poll(() => processNextConversation(db, reply), 'Conversation worker'),
+    poll(() => answerNextTestQuestion(db, reply), 'Test question worker', 2_000),
     poll(generateSessions, 'Session generator', 3_600_000),
     WACRM_INTERNAL_URL && AUTOMATION_CRON_SECRET && poll(replayWebhooks, 'Webhook replay', 15_000),
     waha && poll(() => dispatchNextAiReply(db, (message, signal, stillWanted) =>

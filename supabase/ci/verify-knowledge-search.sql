@@ -1,7 +1,8 @@
--- Rolled-back fixture: knowledge search finds English, Malay and Chinese questions.
+-- Rolled-back fixture: knowledge search finds English, Malay and Chinese questions, skips disabled
+-- documents (099), and admin test questions go PENDING -> PROCESSING -> DONE once.
 begin;
 do $$
-declare u uuid := gen_random_uuid(); acc uuid; doc uuid;
+declare u uuid := gen_random_uuid(); acc uuid; doc uuid; q public.ai_test_questions;
 begin
   insert into auth.users(id, email, raw_app_meta_data) values (u, u || '@example.invalid', '{"invite_exempt":true}');
   select account_id into strict acc from public.profiles where user_id = u;
@@ -20,6 +21,29 @@ begin
   end if;
   if exists (select 1 from public.match_ai_knowledge_fts(acc, '你好', 5)) then
     raise exception 'Unrelated Chinese matched';
+  end if;
+  if (select title from public.match_ai_knowledge_fts(acc, 'racket', 5) limit 1) <> 'Bring' then
+    raise exception 'document title missing from search';
+  end if;
+  update public.ai_knowledge_documents set enabled = false where id = doc;
+  if exists (select 1 from public.match_ai_knowledge_fts(acc, 'need to bring racket?', 5)) then
+    raise exception 'disabled document was retrieved';
+  end if;
+
+  insert into public.ai_test_questions(account_id, created_by, question) values (acc, u, 'Old question');
+  update public.ai_test_questions set created_at = now() - interval '11 minutes' where question = 'Old question';
+  insert into public.ai_test_questions(account_id, created_by, question) values (acc, u, 'Do I bring a racket?');
+  select * into strict q from public.claim_ai_test_question();
+  if q.question <> 'Do I bring a racket?' or q.status <> 'PROCESSING' then raise exception 'wrong claim: %', q; end if;
+  if (select status from public.ai_test_questions where question = 'Old question') <> 'FAILED' then
+    raise exception 'stale question not closed';
+  end if;
+  if exists (select 1 from public.claim_ai_test_question()) then raise exception 'question claimed twice'; end if;
+  if not public.finish_ai_test_question(q.id, 'Yes, bring one.', null, '[{"title":"Bring"}]') then raise exception 'finish failed'; end if;
+  if public.finish_ai_test_question(q.id, 'again', null, '[]') is not null then raise exception 'finished twice'; end if;
+  if (select status from public.ai_test_questions where id = q.id) <> 'DONE' then raise exception 'not done'; end if;
+  if public.get_agent_test_context(acc) ? 'phone' and public.get_agent_test_context(acc)->>'phone' is not null then
+    raise exception 'test context carries a phone';
   end if;
 end $$;
 rollback;
