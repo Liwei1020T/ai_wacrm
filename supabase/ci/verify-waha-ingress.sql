@@ -1,7 +1,7 @@
 begin;
 
-insert into auth.users(id,email)
-values ('f0000000-0000-4000-8000-000000000001','waha-crm@example.invalid');
+insert into auth.users(id, email, raw_app_meta_data)
+values ('f0000000-0000-4000-8000-000000000001','waha-crm@example.invalid', '{"invite_exempt":true}');
 insert into public.contacts(user_id,account_id,phone)
 select user_id,account_id,'+15551230000' from public.profiles
 where user_id='f0000000-0000-4000-8000-000000000001';

@@ -81,8 +81,10 @@ function SignupPageInner() {
       email,
       password,
       options: {
+        // The 097 trigger refuses sign-ups without a pending invitation token.
         data: {
           full_name: fullName,
+          invite_token: inviteToken,
         },
         emailRedirectTo,
       },
@@ -97,6 +99,31 @@ function SignupPageInner() {
     setSuccess(true);
     setLoading(false);
   };
+
+  // Public sign-up is closed: only invitation links reach the form.
+  if (!inviteToken) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background px-4">
+        <Card className="w-full max-w-md border-border bg-card">
+          <CardHeader className="items-center text-center">
+            <CardTitle className="text-xl text-foreground">
+              {t("inviteOnlyTitle")}
+            </CardTitle>
+            <CardDescription className="text-muted-foreground">
+              {t("inviteOnlyDesc")}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Link href="/login">
+              <Button variant="outline" className="w-full">
+                {t("backToSignIn")}
+              </Button>
+            </Link>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   if (success) {
     return (

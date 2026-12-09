@@ -249,3 +249,13 @@ Owner decisions: a class with no age range takes any age; a clearly adult studen
 - Migrations 095 and 096 applied to the local database; conversation worker rebuilt (WAHA not touched).
 - Gates: tsc clean; vitest 179 files / 1,831 tests; eslint 0 errors (43 warnings); verify-clean-migrations 94 migrations, 10 fixtures and both race checks passed. Agent run (`CASES` en/zh/ms booking, reschedule, cancel): 5/5.
 - Not done: QA-09 (two admins in a browser) needs the owner to sign in; a live database-outage drill (QA-31) was not run because the stack serves the owner's personal WhatsApp and WAHA may not redeliver webhooks it got a 503 for.
+
+## Invite-only sign-up, QA-09, SPEC §20 sign-off (2026-12-10)
+
+- Work committed locally on branch `artsport/v4` (`b15fae8`); nothing pushed. A real coach phone number in two unit tests was replaced with a fake one first.
+- **Invite-only sign-up** (migration 097, owner decision): a `BEFORE INSERT` trigger on `auth.users` refuses any new user without a pending, unexpired invitation token in its sign-up metadata, so GoTrue's public `/signup` endpoint cannot create accounts. The token is stripped from user metadata on insert and on update (GoTrue rewrites metadata after the insert). Users created through the admin API with `app_metadata.invite_exempt = true` are allowed; fixtures and `scripts/e2e-local.mjs` set it. `/signup` without an invite shows an "Invitation only" card; the login and failed-invite pages no longer link to it. Fixture `supabase/ci/verify-invite-only-signup.sql`.
+- Live check: a direct GoTrue sign-up without a token, and one with `invite_exempt` in user metadata, both failed and created no user. Sign-up through an invite link succeeded and the user joined as admin.
+- **QA-09** closed locally (see the QA matrix).
+- **SPEC §20 defaults** confirmed by the owner and recorded in SPEC §20. A privacy-policy text is still needed before going public.
+- Gates: tsc clean; vitest 179 files / 1,831 tests; eslint 0 errors (43 warnings); verify-clean-migrations, all 11 fixtures and both race checks passed. Migration 097 applied locally and the wacrm image rebuilt; WAHA not touched.
+

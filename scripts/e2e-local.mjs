@@ -54,7 +54,7 @@ const until = async (what, check) => {
 
 const email = `e2e-${Date.now()}@example.invalid`
 const password = randomUUID()
-const { user } = must(await db.auth.admin.createUser({ email, password, email_confirm: true }))
+const { user } = must(await db.auth.admin.createUser({ email, password, email_confirm: true, app_metadata: { invite_exempt: true } }))
 const account = must(await db.from('profiles').select('account_id').eq('user_id', user.id).single()).account_id
 let worker
 try {

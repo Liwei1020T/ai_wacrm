@@ -44,8 +44,11 @@ The user authorized local Phase 1 work while Phase 0 external acceptance is pend
 - [x] Worker import crash, migration 087, WAHA send safety, admin route scoping, backup hardening, Academy redesign and palette.
 - [x] Coach-notice retry backoff; AI turn budget lock; coach notices to a group (replaces LID mapping); separate Hermes/WAHA egress; Hermes tmpfs size.
 - [x] Audit-history cascades (migration 096); `try_confirm_draft` failure handling (migration 095); billing cycles in zh/ms confirmations; QA-19 closed locally.
-- [ ] QA-09 two admins in a browser (needs the owner to sign in); QA-31 live outage drill (needs a stack not tied to the personal WhatsApp).
-- [ ] Decide whether to disable public sign-up before going public (invitations use `/signup`).
+- [x] QA-09 two admins in separate browsers (2026-12-10).
+- [ ] QA-31 live outage drill (needs a stack not tied to the personal WhatsApp).
+- [x] Public sign-up disabled; sign-up only through invitations (migration 097).
+- [x] SPEC §20 defaults confirmed by the owner (2026-12-10); privacy-policy text still needed.
+- [ ] Restart WAHA at a time the owner picks so `waha-egress` applies.
 
 ## Needs the user
 

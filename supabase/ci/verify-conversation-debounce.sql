@@ -16,8 +16,8 @@ declare
   dispatch_work record;
   next_outbound_id uuid;
 begin
-  insert into auth.users (id, email)
-  values (fixture_user, fixture_user || '@example.invalid');
+  insert into auth.users(id, email, raw_app_meta_data)
+  values (fixture_user, fixture_user || '@example.invalid', '{"invite_exempt":true}');
   select account_id into strict fixture_account
   from public.profiles where user_id = fixture_user;
   insert into public.contacts (id, user_id, account_id, phone)

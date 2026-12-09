@@ -2293,7 +2293,9 @@
     "creating": "Criando conta…",
     "submit": "Criar conta",
     "haveAccount": "Já tem uma conta?",
-    "signIn": "Entrar"
+    "signIn": "Entrar",
+    "inviteOnlyTitle": "Apenas por convite",
+    "inviteOnlyDesc": "As contas do Art Sport CRM são criadas por convite. Peça um link de convite a um administrador."
   },
   "ForgotPasswordPage": {
     "checkEmailTitle": "Verifique seu e-mail",
@@ -2346,7 +2348,6 @@
     "signOutFailed": "Não foi possível sair. Tente recarregar a página.",
     "verifying": "Verificando convite…",
     "tryAgain": "Tentar novamente",
-    "createNewAccount": "Criar uma nova conta em vez disso",
     "signIn": "Entrar",
     "invitedTo": "Você foi convidado para <account>{name}</account>",
     "joinAs": "Você entrará como <badge>{role}</badge>. Link válido até {date}.",

@@ -2293,7 +2293,9 @@
     "creating": "Creando cuenta…",
     "submit": "Crear cuenta",
     "haveAccount": "¿Ya tienes una cuenta?",
-    "signIn": "Iniciar sesión"
+    "signIn": "Iniciar sesión",
+    "inviteOnlyTitle": "Solo con invitación",
+    "inviteOnlyDesc": "Las cuentas de Art Sport CRM se crean por invitación. Pide un enlace de invitación a un administrador."
   },
   "ForgotPasswordPage": {
     "checkEmailTitle": "Revisa tu correo",
@@ -2346,7 +2348,6 @@
     "signOutFailed": "No se pudo cerrar sesión. Intenta recargar la página.",
     "verifying": "Verificando invitación…",
     "tryAgain": "Intentar de nuevo",
-    "createNewAccount": "Crear una cuenta nueva en su lugar",
     "signIn": "Iniciar sesión",
     "invitedTo": "Te invitaron a <account>{name}</account>",
     "joinAs": "Te unirás como <badge>{role}</badge>. Enlace válido hasta {date}.",

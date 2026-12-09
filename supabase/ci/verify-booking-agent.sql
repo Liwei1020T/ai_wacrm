@@ -9,7 +9,7 @@ declare
 
   procedure_ok boolean;
 begin
-  insert into auth.users(id, email) values (u, u || '@example.invalid');
+  insert into auth.users(id, email, raw_app_meta_data) values (u, u || '@example.invalid', '{"invite_exempt":true}');
   select account_id into strict acc from public.profiles where user_id = u;
   insert into public.areas(account_id, code, name) values (acc, 'PG', 'Penang') returning id into area;
   insert into public.venues(account_id, area_id, name) values (acc, area, 'Hall A') returning id into venue;

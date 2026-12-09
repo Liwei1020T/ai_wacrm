@@ -2293,7 +2293,9 @@
     "creating": "Creating account…",
     "submit": "Create account",
     "haveAccount": "Already have an account?",
-    "signIn": "Sign in"
+    "signIn": "Sign in",
+    "inviteOnlyTitle": "Invitation only",
+    "inviteOnlyDesc": "Art Sport CRM accounts are created by invitation. Ask an admin for an invite link."
   },
   "ForgotPasswordPage": {
     "checkEmailTitle": "Check your email",
@@ -2346,7 +2348,6 @@
     "signOutFailed": "Could not sign out. Try refreshing the page.",
     "verifying": "Verifying invitation…",
     "tryAgain": "Try again",
-    "createNewAccount": "Create a new account instead",
     "signIn": "Sign in",
     "invitedTo": "You're invited to <account>{name}</account>",
     "joinAs": "You'll join as <badge>{role}</badge>. Link valid until {date}.",

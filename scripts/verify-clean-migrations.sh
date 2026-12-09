@@ -32,7 +32,7 @@ sql postgres <<'SQL'
 do $$
 declare u uuid := '00000000-0000-4000-8000-000000000001'; acc uuid; area uuid; venue uuid; class uuid; contact uuid;
 begin
-  insert into auth.users(id, email) values (u, 'race@example.invalid');
+  insert into auth.users(id, email, raw_app_meta_data) values (u, 'race@example.invalid', '{"invite_exempt":true}');
   select account_id into strict acc from public.profiles where user_id = u;
   insert into public.areas(account_id, code, name) values (acc, 'PG', 'Penang') returning id into area;
   insert into public.venues(account_id, area_id, name) values (acc, area, 'Hall') returning id into venue;
@@ -61,7 +61,7 @@ sql postgres <<'SQL'
 do $$
 declare u uuid := '00000000-0000-4000-8000-000000000002'; acc uuid; contact uuid; conv uuid; m uuid;
 begin
-  insert into auth.users(id, email) values (u, 'budget@example.invalid');
+  insert into auth.users(id, email, raw_app_meta_data) values (u, 'budget@example.invalid', '{"invite_exempt":true}');
   select account_id into strict acc from public.profiles where user_id = u;
   insert into public.business_settings(account_id, new_conversation_mode, daily_ai_turn_limit) values (acc, 'AI', 1);
   for i in 1..2 loop

@@ -3,7 +3,7 @@ begin;
 do $$
 declare u uuid := gen_random_uuid(); acc uuid; doc uuid;
 begin
-  insert into auth.users(id, email) values (u, u || '@example.invalid');
+  insert into auth.users(id, email, raw_app_meta_data) values (u, u || '@example.invalid', '{"invite_exempt":true}');
   select account_id into strict acc from public.profiles where user_id = u;
   insert into public.ai_knowledge_documents(account_id, title, content) values (acc, 'Bring', 'x') returning id into doc;
   insert into public.ai_knowledge_chunks(document_id, account_id, content) values

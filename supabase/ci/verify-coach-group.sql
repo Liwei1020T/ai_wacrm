@@ -5,7 +5,7 @@ declare
   u uuid := gen_random_uuid(); acc uuid; area uuid; venue uuid; class uuid; sched uuid; s1 uuid;
   c1 uuid; c2 uuid; contact uuid; ali uuid; b1 uuid; n record;
 begin
-  insert into auth.users(id, email) values (u, u || '@example.invalid');
+  insert into auth.users(id, email, raw_app_meta_data) values (u, u || '@example.invalid', '{"invite_exempt":true}');
   select account_id into strict acc from public.profiles where user_id = u;
   insert into public.business_settings(account_id, new_conversation_mode, coach_group_chat_id) values (acc, 'HUMAN', '120363000000000001@g.us');
   insert into public.areas(account_id, code, name) values (acc, 'PG', 'Penang') returning id into area;

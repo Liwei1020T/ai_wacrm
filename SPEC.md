@@ -655,12 +655,12 @@ QA 是设计验收清单，当前均尚未实测。外部 API 延迟和消息最
 | Notion 页面及子数据库真实结构、授权 token | [HUMAN] [VERIFY]，未读取实际内容 |
 | Meta WABA/号码/token/模板、WAHA 测试号码与扫码 | [HUMAN] |
 | 模型、预算、真实部署设备及域名配置 | [HUMAN] [VERIFY] |
-| No Show | 转人工决定 [DEFAULT] |
-| 开课前取消后再次预约 | 允许 [DEFAULT] |
-| 成年自行预约家长姓名 | 非必填 [DEFAULT] |
-| 教练通知号码、多个教练接收人 | Admin 配置；默认独立通知号码 [DEFAULT] |
-| 课程临时取消/变更 | Admin 联系客户处理 [DEFAULT] |
-| Notion 同步/有效期限、数据保留与隐私政策 | [DEFAULT] / [HUMAN]，上线前确认 |
+| No Show | 转人工决定 [DEFAULT]，Owner 已确认 2026-12-09 |
+| 开课前取消后再次预约 | 允许 [DEFAULT]，Owner 已确认 2026-12-09 |
+| 成年自行预约家长姓名 | 非必填 [DEFAULT]，Owner 已确认 2026-12-09 |
+| 教练通知号码、多个教练接收人 | Admin 配置；Owner 2026-12-09 改为 WAHA 教练群（migration 093），未设群时用独立通知号码 |
+| 课程临时取消/变更 | Admin 联系客户处理 [DEFAULT]，Owner 已确认 2026-12-09 |
+| Notion 同步/有效期限、数据保留与隐私政策 | Owner 2026-12-09 按默认确认：Notion 由 Admin 手动同步、审核后发布，内容在下次发布前有效；对话、学生与预约历史长期保留（Q18），不自动删除。隐私政策文本仍需上线前提供 [HUMAN] |
 | Hermes API、MCP 工具限制、wacrm provider routes、WAHA 版本 | [VERIFY]，以锁定版本实测为准 |
 
 ## 21. Agent 启动指令
