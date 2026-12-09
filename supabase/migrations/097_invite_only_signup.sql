@@ -5,6 +5,9 @@
 -- only the service role can set app_metadata.
 begin;
 
+-- One sign-up per invitation: the first sign-up reserves it.
+ALTER TABLE public.account_invitations ADD COLUMN IF NOT EXISTS signup_user_id UUID;
+
 CREATE OR REPLACE FUNCTION public.require_signup_invitation()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -13,6 +16,7 @@ SET search_path = public
 AS $$
 DECLARE
   v_token TEXT := NEW.raw_user_meta_data->>'invite_token';
+  v_invitation UUID;
 BEGIN
   -- GoTrue rewrites user_metadata right after the insert, so strip the token on update too.
   IF TG_OP = 'UPDATE' THEN
@@ -24,14 +28,17 @@ BEGIN
     RETURN NEW;
   END IF;
 
-  IF v_token IS NULL OR NOT EXISTS (
-    SELECT 1 FROM account_invitations
-    WHERE token_hash = encode(extensions.digest(v_token, 'sha256'), 'hex')
-      AND accepted_at IS NULL
-      AND expires_at > NOW()
-  ) THEN
+  SELECT id INTO v_invitation FROM account_invitations
+  WHERE v_token IS NOT NULL
+    AND token_hash = encode(extensions.digest(v_token, 'sha256'), 'hex')
+    AND accepted_at IS NULL
+    AND signup_user_id IS NULL
+    AND expires_at > NOW()
+  FOR UPDATE;
+  IF NOT FOUND THEN
     RAISE EXCEPTION 'Sign-up requires a valid invitation' USING ERRCODE = '42501';
   END IF;
+  UPDATE account_invitations SET signup_user_id = NEW.id WHERE id = v_invitation;
 
   -- The token is only needed for this check; keep it out of user_metadata and JWTs.
   NEW.raw_user_meta_data := NEW.raw_user_meta_data - 'invite_token';

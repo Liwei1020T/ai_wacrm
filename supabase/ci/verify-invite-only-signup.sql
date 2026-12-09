@@ -45,6 +45,14 @@ begin
   if (select raw_user_meta_data ? 'invite_token' from auth.users where id = u) then
     raise exception 'invite token kept after a metadata update';
   end if;
+  if (select signup_user_id from public.account_invitations where token_hash = encode(extensions.digest('good-token', 'sha256'), 'hex')) <> u then
+    raise exception 'invitation not reserved by the first sign-up';
+  end if;
+  begin
+    insert into auth.users(id, email, raw_user_meta_data) values (gen_random_uuid(), 'second@example.invalid', '{"invite_token":"good-token"}');
+    raise exception 'a second sign-up reused the invitation';
+  exception when insufficient_privilege then null;
+  end;
   if not exists (select 1 from public.profiles where user_id = u) then
     raise exception 'invited user got no profile';
   end if;
