@@ -127,7 +127,7 @@ export function AiUsageCard() {
             value={String(days)}
             onValueChange={(v) => setDays(Number(v))}
           >
-            <SelectTrigger className="w-32 flex-shrink-0">
+            <SelectTrigger aria-label={t('title')} className="w-32 flex-shrink-0">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

@@ -41,6 +41,7 @@ import {
   isRecipientNotAllowedError,
 } from '@/lib/whatsapp/phone-utils';
 import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity';
+import { sendManualWaha } from '@/lib/whatsapp/waha-manual-send';
 import { applyPendingMessageStatuses } from '@/lib/whatsapp/message-status-sync';
 import type { MessageTemplate } from '@/types';
 import {
@@ -90,6 +91,7 @@ export interface SendMessageParams {
   interactivePayload?: InteractiveMessagePayload | null;
   replyToMessageId?: string | null;
   senderId?: string | null;
+  beforeSend?: () => Promise<void>;
 }
 
 export interface SendMessageResult {
@@ -200,6 +202,7 @@ export async function sendMessageToConversation(
     templateName,
     templateLanguage,
     senderId,
+    beforeSend,
     templateParams,
     templateMessageParams,
     interactivePayload,
@@ -244,6 +247,33 @@ export async function sendMessageToConversation(
   // reached through Meta's `recipient` field instead of `to` (issue
   // #519). Phone stays preferred when we have one: only it supports the
   // trunk-prefix variant retry below.
+  // A WAHA mapping decides the channel (as in dispatch SQL), even if the
+  // contact later gets a phone number that Meta could also reach.
+  if (contact) {
+    const waha = await sendManualWaha({
+      accountId, contactId: contact.id, messageType, text: contentText, beforeSend,
+    });
+    if (waha.kind === 'error') {
+      throw new SendMessageError('waha_error', waha.message, waha.status);
+    }
+    if (waha.kind === 'sent') {
+      const { data: record, error } = await db
+        .from('messages')
+        .insert({
+          conversation_id: conversationId, sender_type: 'agent', sender_id: senderId ?? null,
+          content_type: 'text', content_text: contentText, message_id: waha.providerMessageId, status: 'sent',
+        })
+        .select()
+        .single();
+      if (error) {
+        throw new SendMessageError('db_error', 'Message sent but failed to save to DB', 500);
+      }
+      await db.from('conversations')
+        .update({ last_message_text: contentText, last_message_at: new Date().toISOString() })
+        .eq('id', conversationId);
+      return { messageId: record.id, whatsappMessageId: waha.providerMessageId };
+    }
+  }
   const resolvedTarget = resolveContactSendTarget(contact);
   if (!resolvedTarget) {
     throw new SendMessageError(
@@ -408,6 +438,8 @@ export async function sendMessageToConversation(
     });
     return result.messageId;
   };
+
+  await beforeSend?.();
 
   // Send via Meta — retry across phone-number variants if Meta rejects
   // with "recipient not in allowed list"; persist a working variant

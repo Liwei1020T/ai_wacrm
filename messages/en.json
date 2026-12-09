@@ -9,7 +9,7 @@
     "passwordLabel": "Password",
     "forgotPassword": "Forgot password?",
     "passwordPlaceholder": "Enter your password",
-    "signingIn": "Signing in...",
+    "signingIn": "Signing in…",
     "signIn": "Sign in",
     "noAccount": "Don't have an account?",
     "createAccount": "Create account",
@@ -17,13 +17,15 @@
     "linkInvalid": "That link couldn’t be used to sign you in. If you were confirming your email, it may already be verified — just sign in below. For a password reset, request a new link and open it in the same browser you requested it from."
   },
   "Sidebar": {
-    "title": "CRM Template for WhatsApp",
+    "title": "Art Sport CRM",
     "primaryNav": "Primary",
     "dashboard": "Dashboard",
     "inbox": "Inbox",
     "notifications": "Notifications",
     "contacts": "Contacts",
     "pipelines": "Pipelines",
+    "trials": "Trials",
+    "academy": "Academy",
     "broadcasts": "Broadcasts",
     "automations": "Automations",
     "flows": "Flows",
@@ -37,6 +39,8 @@
     "roleAgent": "Agent",
     "roleViewer": "Viewer",
     "closeMenu": "Close menu",
+    "collapseSidebar": "Collapse sidebar",
+    "expandSidebar": "Expand sidebar",
     "defaultUser": "User",
     "defaultAvatar": "Avatar",
     "menuProfile": "Profile",
@@ -49,6 +53,8 @@
     "notifications": "Notifications",
     "contacts": "Contacts",
     "pipelines": "Pipelines",
+    "trials": "Trials",
+    "academy": "Academy",
     "broadcasts": "Broadcasts",
     "automations": "Automations",
     "settings": "Settings",
@@ -333,7 +339,7 @@
       "whatsappNotConnected": "WhatsApp® is not connected. Go to Settings to connect your account."
     },
     "conversationList": {
-      "searchPlaceholder": "Search conversations...",
+      "searchPlaceholder": "Search conversations…",
       "filterAll": "All",
       "filterUnread": "Unread",
       "filterWaiting": "Waiting for reply",
@@ -523,7 +529,7 @@
       "removeTag": "Remove {tag}",
       "tagUpdateFailed": "Could not update contact tags.",
       "noDeals": "No deals",
-      "addNotePlaceholder": "Add a note..."
+      "addNotePlaceholder": "Add a note…"
     },
     "aiBanner": {
       "pausedTitle": "AI assistant is paused here",
@@ -545,7 +551,7 @@
       "selectAllOnPage": "Select all contacts on this page",
       "importBtn": "Import",
       "addContactBtn": "Add Contact",
-      "searchPlaceholder": "Search by name, phone, or email...",
+      "searchPlaceholder": "Search by name, phone, or email…",
       "filterByTags": "Filter by tags",
       "clearAll": "Clear all",
       "noTagsYet": "No tags yet.",
@@ -560,7 +566,7 @@
         "tags": "Tags",
         "createdAt": "Created"
       },
-      "loading": "Loading contacts...",
+      "loading": "Loading contacts…",
       "noContactsMatch": "No contacts match your filters.",
       "noContactsYet": "No contacts yet.",
       "addFirstContact": "Add your first contact",
@@ -599,7 +605,7 @@
       "companyLabel": "Company",
       "companyPlaceholder": "Acme Corp",
       "tagsLabel": "Tags",
-      "tagsPlaceholder": "Select tags...",
+      "tagsPlaceholder": "Select tags…",
       "noTagsFound": "No tags found.",
       "createTagAction": "Create tag \"{value}\"",
       "cancel": "Cancel",
@@ -613,7 +619,7 @@
       "viewExisting": "View {name}",
       "dupExact": "A contact with this phone number already exists.",
       "dupSimilar": "A contact with a very similar number already exists.",
-      "loadingTags": "Loading tags...",
+      "loadingTags": "Loading tags…",
       "noTagsAvailable": "No tags available. Create tags in Settings.",
       "phoneRequired": "Phone number is required",
       "phoneNeedsCountryCode": "Include the country code — the number must start with + (e.g. +14155550123)",
@@ -630,7 +636,7 @@
         "tags": "Tags",
         "noTags": "No tags",
         "noDeals": "No deals",
-        "addNotePlaceholder": "Add a note..."
+        "addNotePlaceholder": "Add a note…"
       },
       "actions": {
         "edit": "Edit",
@@ -648,14 +654,14 @@
       "customFields": "Custom Fields",
       "noCustomFields": "No custom fields defined. Create them in Settings.",
       "manageFields": "Manage fields",
-      "enterCustomField": "Enter {name}...",
+      "enterCustomField": "Enter {name}…",
       "activityTab": {
         "title": "Activity History",
         "noActivity": "No activity yet."
       },
       "notesTab": {
         "title": "Internal Notes",
-        "placeholder": "Write a note...",
+        "placeholder": "Write a note…",
         "save": "Add Note",
         "noNotes": "No notes yet."
       },
@@ -770,7 +776,7 @@
       "pipelineNamePlaceholder": "e.g., Enterprise Sales",
       "defaultStagesDesc": "Default stages (New Lead → Won) will be created automatically.",
       "cancel": "Cancel",
-      "creating": "Creating...",
+      "creating": "Creating…",
       "createPipelineBtn": "Create Pipeline",
       "toastFailedLoadPipelines": "Failed to load pipelines",
       "toastFailedMoveDeal": "Failed to move deal",
@@ -811,18 +817,18 @@
       "assignedTo": "Assigned To",
       "unassigned": "Unassigned",
       "notes": "Notes",
-      "notesPlaceholder": "Add notes...",
+      "notesPlaceholder": "Add notes…",
       "status": "Status",
       "markAsWon": "Mark as Won",
       "markAsLost": "Mark as Lost",
       "reopenDeal": "Reopen deal",
       "cancel": "Cancel",
-      "saving": "Saving...",
+      "saving": "Saving…",
       "saveChanges": "Save Changes",
       "createDeal": "Create Deal",
       "deletePrompt": "Delete this deal?",
       "confirm": "Confirm",
-      "deleting": "Deleting...",
+      "deleting": "Deleting…",
       "deleteDeal": "Delete Deal",
       "toastRequired": "Title, contact, and stage are required",
       "toastFailedSave": "Failed to save deal",
@@ -843,14 +849,14 @@
       "deletePipeline": "Delete Pipeline",
       "deletePipelineDesc": "This will archive all deals in this pipeline. This cannot be undone.",
       "cancel": "Cancel",
-      "deleting": "Deleting...",
+      "deleting": "Deleting…",
       "deletePipelineBtn": "Delete Pipeline",
       "pipelineName": "Pipeline Name",
       "stages": "Stages",
       "newStageNamePlaceholder": "New stage name",
       "add": "Add",
       "createNewPipeline": "Create a new pipeline",
-      "saving": "Saving...",
+      "saving": "Saving…",
       "saveChanges": "Save Changes",
       "dragToReorder": "Drag to reorder",
       "changeColor": "Change color",
@@ -1005,12 +1011,12 @@
         "customFieldDesc": "Send to contacts matching a custom field rule.",
         "csvDesc": "Upload a CSV with phone numbers (and optional names).",
         "selectTags": "Select Tags",
-        "searchTags": "Search tags...",
+        "searchTags": "Search tags…",
         "noTagsFound": "No tags found.",
         "excludeTags": "Exclude Tags (Optional)",
-        "searchExcludeTags": "Search tags to exclude...",
+        "searchExcludeTags": "Search tags to exclude…",
         "field": "Field",
-        "selectField": "Select a field...",
+        "selectField": "Select a field…",
         "operator": "Operator",
         "operatorIs": "Is",
         "operatorIsNot": "Is not",
@@ -1045,16 +1051,16 @@
         "typeCustom": "Custom Field",
         "staticValue": "Static Value",
         "contactField": "Contact Field",
-        "selectContactField": "Select field...",
+        "selectContactField": "Select field…",
         "customField": "Custom Field",
-        "selectCustomField": "Select custom field...",
+        "selectCustomField": "Select custom field…",
         "preview": "Preview",
         "previewSample": "Showing preview with sample data.",
         "noPreview": "Preview not available.",
         "headerPreviewAlt": "Header preview",
         "mediaUrlRequired": "A media URL is required to send this template.",
         "mediaUrlInvalid": "Enter a valid http(s) URL.",
-        "enterValue": "Enter value...",
+        "enterValue": "Enter value…",
         "loadingFields": "Loading…",
         "noCustomFields": "No custom fields",
         "unmappedWarning": "Map every placeholder before continuing — still missing <mono>{keys}</mono>. Otherwise those placeholders will ship to Meta as empty strings.",
@@ -1082,9 +1088,9 @@
         "variablesMapped": "{count} mapped",
         "saveDraft": "Save as Draft",
         "sendNow": "Send Broadcast",
-        "sending": "Sending...",
-        "preparing": "Preparing...",
-        "progressDesc": "Processing {current} of {total} recipients...",
+        "sending": "Sending…",
+        "preparing": "Preparing…",
+        "progressDesc": "Processing {current} of {total} recipients…",
         "toastFailedPreview": "Failed to load preview data",
         "estimatedReach": "Estimated Reach",
         "language": "Language",
@@ -1142,7 +1148,7 @@
       "loadFailed": "Failed to load automations"
     },
     "edit": {
-      "loading": "Loading...",
+      "loading": "Loading…",
       "loadError": "Failed to load ({status})",
       "back": "Back to Automations"
     },
@@ -1662,7 +1668,7 @@
       "removeDialogTitle": "Remove member",
       "removeDialogDesc": "Remove <bold>{name}</bold> from the account? They'll be signed out of this account and given a fresh personal account on their next sign-in. Their login isn't deleted.",
       "cancel": "Cancel",
-      "removing": "Removing...",
+      "removing": "Removing…",
       "removeBtn": "Remove member"
     },
     "invite": {
@@ -1688,7 +1694,7 @@
       "labelPlaceholder": "e.g. Sara — support team",
       "labelHint": "Helps you remember who you sent the link to in the pending list below.",
       "cancel": "Cancel",
-      "creating": "Creating...",
+      "creating": "Creating…",
       "generateLink": "Generate link",
       "labelTooLong": "Label must be {max} characters or fewer",
       "copied": "Invite link copied",
@@ -1719,7 +1725,7 @@
       "deleteTag": "Delete tag",
       "deleteConfirm": "Delete the tag \"{name}\"? This removes it from all contacts and cannot be undone.",
       "cancel": "Cancel",
-      "deleting": "Deleting...",
+      "deleting": "Deleting…",
       "colors": {
         "red": "Red",
         "orange": "Orange",
@@ -1861,7 +1867,7 @@
       "title": "WhatsApp connection",
       "description": "Connect your Meta WhatsApp Business API. Credentials, webhook, and setup steps all live here.",
       "tokenCorrupted": "Stored token can't be decrypted",
-      "resetting": "Resetting...",
+      "resetting": "Resetting…",
       "resetConfig": "Reset Configuration",
       "credentialsValid": "Credentials valid",
       "notConnected": "Not Connected",
@@ -1924,9 +1930,9 @@
       "webhookCopied": "Webhook URL copied to clipboard",
       "phoneNumberIdPlaceholder": "e.g. 100234567890123",
       "wabaIdPlaceholder": "e.g. 100234567890456",
-      "saving": "Saving...",
+      "saving": "Saving…",
       "saveConfig": "Save Configuration",
-      "testing": "Testing...",
+      "testing": "Testing…",
       "testConnection": "Test API Connection",
       "setupInstructions": "Setup Instructions",
       "setupInstructionsDesc": "Follow these steps to connect your WhatsApp Business API.",
@@ -2049,9 +2055,13 @@
         "dark": "dark"
       },
       "themes": {
+        "court": {
+          "name": "Court",
+          "tagline": "Art Sport default — badminton-court green."
+        },
         "violet": {
           "name": "Violet",
-          "tagline": "The default — confident, slightly playful."
+          "tagline": "Confident, slightly playful."
         },
         "emerald": {
           "name": "Emerald",
@@ -2145,7 +2155,7 @@
       "currencyLabel": "Currency",
       "adminOnlyHint": "Only account admins can change the default currency.",
       "save": "Save",
-      "saving": "Saving...",
+      "saving": "Saving…",
       "saveFailed": "Failed to save default currency",
       "saveSuccess": "Default currency updated"
     },
@@ -2159,7 +2169,7 @@
       "invalid": "Enter a whole number from 1 to 1440.",
       "adminOnlyHint": "Only account admins can change the reply time target.",
       "save": "Save",
-      "saving": "Saving...",
+      "saving": "Saving…",
       "saveFailed": "Couldn't save the reply time target",
       "saveSuccess": "Reply time target updated",
       "loadFailed": "Couldn't load the reply time target"
@@ -2174,6 +2184,8 @@
       "provider": "Provider",
       "model": "Model",
       "apiKey": "API key",
+      "showKey": "Show key",
+      "hideKey": "Hide key",
       "testKey": "Test key",
       "testSuccess": "Key works — the provider responded.",
       "testRejected": "The provider rejected the request.",
@@ -2269,7 +2281,7 @@
     "titleJoin": "Create account & join",
     "title": "Create account",
     "descJoin": "Verify your email, then accept the invitation to join your team.",
-    "desc": "Get started with CRM Template for WhatsApp",
+    "desc": "Get started with Art Sport CRM",
     "fullNameLabel": "Full name",
     "fullNamePlaceholder": "John Doe",
     "emailLabel": "Email",
@@ -2278,7 +2290,7 @@
     "passwordPlaceholder": "At least 6 characters",
     "confirmPasswordLabel": "Confirm password",
     "confirmPasswordPlaceholder": "Repeat your password",
-    "creating": "Creating account...",
+    "creating": "Creating account…",
     "submit": "Create account",
     "haveAccount": "Already have an account?",
     "signIn": "Sign in"
@@ -2291,7 +2303,7 @@
     "desc": "Enter your email and we'll send you a reset link",
     "emailLabel": "Email",
     "emailPlaceholder": "you@example.com",
-    "sending": "Sending...",
+    "sending": "Sending…",
     "sendLink": "Send reset link"
   },
   "ResetPasswordPage": {
@@ -2302,10 +2314,10 @@
     "confirmPasswordLabel": "Confirm new password",
     "confirmPasswordPlaceholder": "Repeat your new password",
     "submit": "Update password",
-    "saving": "Updating...",
+    "saving": "Updating…",
     "passwordsMismatch": "Passwords do not match",
     "passwordTooShort": "Password must be at least 6 characters",
-    "checking": "Checking your link...",
+    "checking": "Checking your link…",
     "expiredTitle": "This link is no longer valid",
     "expiredDesc": "Password reset links work once and expire after a short while. Request a new one and open it in the same browser you requested it from.",
     "requestNewLink": "Request a new link",
@@ -2428,7 +2440,7 @@
     "defaultListButton": "Menu"
   },
   "DashboardShell": {
-    "loading": "Loading..."
+    "loading": "Loading…"
   },
   "UiPrimitives": {
     "close": "Close"
@@ -2457,11 +2469,11 @@
     "daysAgo": "{count, plural, =1 {# day ago} other {# days ago}}"
   },
   "Handoff": {
-    "summary": "🤖 AI agent handed off {count, plural, =0 {without replying} =1 {after # reply} other {after # replies}}.",
+    "summary": "AI agent handed off {count, plural, =0 {without replying} =1 {after # reply} other {after # replies}}.",
     "lastMessage": " Last customer message: “{message}”"
   },
   "Metadata": {
-    "description": "Self-hostable CRM template for WhatsApp."
+    "description": "Art Sport academy CRM for WhatsApp."
   },
   "Currency": {
     "USD": "US Dollar",

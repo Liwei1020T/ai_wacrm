@@ -19,7 +19,7 @@ const tablesWithoutDomainData = new Set([
 function accountScopedTables(): Set<string> {
   const tables = new Set<string>();
   const accountForeignKey = /\baccount_id\s+uuid\b[^,;]*references\s+(?:public\.)?accounts\s*\(\s*id\s*\)/i;
-  const tableName = /(?:create\s+table(?:\s+if\s+not\s+exists)?|alter\s+table)\s+(?:public\.)?(\w+)/i;
+  const tableName = /(?:create\s+table(?:\s+if\s+not\s+exists)?|alter\s+table)\s+(?:public\.|app_private\.)?(\w+)/i;
   for (const { sql } of migrations) {
     for (const statement of sql.split(";")) {
       if (!accountForeignKey.test(statement)) continue;
@@ -53,7 +53,7 @@ describe("redeem_invitation migration", () => {
   it("checks every account-scoped table for data before deleting the old account", () => {
     const missing = [...accountScopedTables()]
       .filter((table) => !tablesWithoutDomainData.has(table))
-      .filter((table) => !new RegExp(`from\\s+${table}\\s+where\\s+account_id\\s*=\\s*v_old_account_id`, "i").test(body));
+      .filter((table) => !new RegExp(`from\\s+(?:app_private\\.)?${table}\\s+where\\s+account_id\\s*=\\s*v_old_account_id`, "i").test(body));
     expect(missing).toEqual([]);
   });
 

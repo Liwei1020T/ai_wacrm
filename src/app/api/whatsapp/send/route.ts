@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
+import { supabaseAdmin } from '@/lib/flows/admin-client'
 import {
   checkRateLimit,
   rateLimitResponse,
@@ -170,6 +171,17 @@ export async function POST(request: Request) {
         interactivePayload: interactive_payload,
         replyToMessageId: reply_to_message_id,
         senderId: userId,
+        beforeSend: async () => {
+          const { error } = await supabaseAdmin().rpc('take_over_before_manual_send', {
+            p_account_id: accountId,
+            p_conversation_id: conversationId,
+            p_actor_id: userId,
+          })
+          if (error) {
+            console.error('[manual-send] could not take over conversation', error.code)
+            throw new SendMessageError('ownership_update_failed', 'Could not take over conversation', 503)
+          }
+        },
       })
 
       return NextResponse.json({

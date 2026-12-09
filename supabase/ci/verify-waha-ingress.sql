@@ -1,0 +1,111 @@
+begin;
+
+insert into auth.users(id,email)
+values ('f0000000-0000-4000-8000-000000000001','waha-crm@example.invalid');
+insert into public.contacts(user_id,account_id,phone)
+select user_id,account_id,'+15551230000' from public.profiles
+where user_id='f0000000-0000-4000-8000-000000000001';
+insert into app_private.waha_connections(session_name,account_id,enabled)
+select 'waha-crm-fixture',id,true from public.accounts
+where owner_user_id='f0000000-0000-4000-8000-000000000001';
+
+set local role service_role;
+select public.record_waha_webhook_event('{"session":"waha-crm-fixture","providerMessageId":"false_15551230000@c.us_fixture","kind":"inbound","chatId":"15551230000@c.us","text":"hello","timestamp":1800000000}');
+select public.record_waha_webhook_event('{"session":"waha-crm-fixture","providerMessageId":"false_15551230000@c.us_fixture","kind":"inbound","chatId":"15551230000@c.us","text":"hello","timestamp":1800000000}');
+select public.record_waha_webhook_event('{"session":"waha-crm-fixture","providerMessageId":"true_15551230000@c.us_echo","kind":"outbound","source":"API","chatId":"15551230000@c.us"}');
+reset role;
+
+do $$
+declare
+  fixture_conversation uuid;
+  dispatch record;
+  lease uuid := gen_random_uuid();
+  phone_reply jsonb := '{"session":"waha-crm-fixture","providerMessageId":"true_15551230000@c.us_manual","kind":"outbound","source":"APP","chatId":"15551230000@c.us"}';
+begin
+  if (select count(*) from public.contacts where user_id='f0000000-0000-4000-8000-000000000001') <> 2 then
+    raise exception 'WAHA and Meta contacts were not isolated';
+  end if;
+  if (select count(*) from public.messages m
+      join app_private.inbound_processing_events e on e.message_id=m.id
+      join app_private.conversation_pending p on p.conversation_id=m.conversation_id
+      join public.conversations c on c.id=m.conversation_id
+      join app_private.waha_contacts w on w.contact_id=c.contact_id
+      where w.session_name='waha-crm-fixture' and m.content_text='hello'
+        and p.message_revision=1 and c.unread_count=1 and c.handling_mode='HUMAN') <> 1 then
+    raise exception 'WAHA CRM message, queue revision or unread count did not match';
+  end if;
+  if exists (select from public.messages where message_id='true_15551230000@c.us_echo') then
+    raise exception 'WAHA outbound echo entered CRM inbound';
+  end if;
+
+  select c.id into strict fixture_conversation from public.conversations c
+  join app_private.waha_contacts w on w.contact_id=c.contact_id
+  where w.session_name='waha-crm-fixture';
+  update public.conversations set handling_mode='AI' where id=fixture_conversation;
+  insert into app_private.ai_reply_outbox(account_id,conversation_id,message_revision,ownership_version,reply_text)
+  select account_id,id,1,ownership_version,'fixture reply' from public.conversations where id=fixture_conversation;
+  select * into strict dispatch from public.claim_ai_dispatch_work();
+  if dispatch.provider is distinct from 'WAHA' or dispatch.waha_session is distinct from 'waha-crm-fixture'
+    or dispatch.waha_chat_id is distinct from '15551230000@c.us' then
+    raise exception 'Expected the WAHA route for the bound conversation';
+  end if;
+  insert into app_private.waha_connections(session_name,account_id,enabled)
+  values ('other-waha-fixture',dispatch.account_id,true);
+  perform public.record_waha_webhook_event('{"session":"other-waha-fixture","providerMessageId":"true_15551230000@c.us_reply","kind":"delivery","status":"READ"}');
+  perform public.record_waha_webhook_event('{"session":"waha-crm-fixture","providerMessageId":"true_15551230000@c.us_reply","kind":"delivery","status":"SENT"}');
+  if not public.finish_ai_dispatch_work(dispatch.id,dispatch.dispatch_token,'SENT',
+    'true_15551230000@c.us_reply',dispatch.waha_session) then
+    raise exception 'Dispatch could not persist its receipt';
+  end if;
+  perform public.claim_ai_dispatch_work();
+  if (select status from app_private.ai_reply_outbox where id=dispatch.id) <> 'SENT' then
+    raise exception 'A foreign session receipt changed the reply status';
+  end if;
+  perform public.record_waha_webhook_event('{"session":"waha-crm-fixture","providerMessageId":"true_15551230000@c.us_reply","kind":"delivery","status":"READ"}');
+  perform public.claim_ai_dispatch_work();
+  if (select status from app_private.ai_reply_outbox where id=dispatch.id) <> 'DELIVERED' then
+    raise exception 'WAHA read receipt was not reconciled';
+  end if;
+  update app_private.waha_connections set enabled=false where session_name='waha-crm-fixture';
+  update app_private.conversation_pending set message_revision=2 where conversation_id=fixture_conversation;
+  insert into app_private.ai_reply_outbox(account_id,conversation_id,message_revision,ownership_version,reply_text)
+  select account_id,id,2,ownership_version,'fixture retry' from public.conversations where id=fixture_conversation;
+  select * into strict dispatch from public.claim_ai_dispatch_work();
+  if dispatch.provider is not null then
+    raise exception 'Disabled WAHA route fell back to another provider';
+  end if;
+
+  update app_private.waha_connections set enabled=true where session_name='waha-crm-fixture';
+  update app_private.conversation_pending set lease_token=lease, lease_until=now()+interval '60 seconds'
+  where conversation_id=fixture_conversation;
+  set local role service_role;
+  perform public.record_waha_webhook_event(
+    '{"session":"waha-crm-fixture","providerMessageId":"true_15551230000@c.us_ai","kind":"outbound","source":"API","chatId":"15551230000@c.us"}'
+  );
+  reset role;
+  if (select handling_mode from public.conversations where id=fixture_conversation) <> 'AI' then
+    raise exception 'API echo triggered takeover';
+  end if;
+  set local role service_role;
+  perform public.record_waha_webhook_event(phone_reply);
+  reset role;
+  if not exists (select from public.conversations where id=fixture_conversation
+      and handling_mode='HUMAN' and ai_autoreply_disabled)
+    or not exists (select from app_private.conversation_pending where conversation_id=fixture_conversation
+      and lease_token is null and message_revision=2)
+    or not exists (select from app_private.conversation_ownership_audit where conversation_id=fixture_conversation
+      and source='WAHA_APP' and actor_id is null and provider_message_id=phone_reply->>'providerMessageId') then
+    raise exception 'Phone reply did not take over, revoke the lease and record the source';
+  end if;
+
+  update public.conversations set handling_mode='AI' where id=fixture_conversation;
+  set local role service_role;
+  perform public.record_waha_webhook_event(phone_reply);
+  reset role;
+  if (select handling_mode from public.conversations where id=fixture_conversation) <> 'AI' then
+    raise exception 'Duplicate phone echo overrode a later ownership change';
+  end if;
+end;
+$$;
+
+rollback;

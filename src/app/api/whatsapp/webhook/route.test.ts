@@ -19,7 +19,12 @@ const h = vi.hoisted(() => ({
     conversation: { id: 'conv-1', unread_count: 0, account_id: 'acc-1' },
     upsertCalls: [] as { row: Record<string, unknown>; options: unknown }[],
     rpcCalls: [] as { name: string; args: Record<string, unknown> }[],
+    persistDelivery: vi.fn(async (_args: Record<string, unknown>) => ({
+      error: null as { message: string } | null,
+    })),
     afterCallbacks: [] as (() => Promise<void> | void)[],
+    storedBody: null as string | null,
+    finishedDeliveries: [] as boolean[],
     automationStarted: 0,
     automationCompleted: 0,
     /** whatsapp_config.mirror_inbound_media for the matched row (#466). */
@@ -210,6 +215,22 @@ vi.mock('@supabase/supabase-js', () => ({
       }
     },
     rpc: (name: string, args: Record<string, unknown>) => {
+      if (name === 'record_meta_webhook_delivery') {
+        h.state.storedBody = String(args.p_body)
+        return h.state.persistDelivery(args)
+      }
+      if (name === 'claim_meta_webhook_delivery') {
+        const body = h.state.storedBody
+        h.state.storedBody = null
+        return Promise.resolve({
+          data: body ? [{ body_hash: 'hash', body, lease_token: 'lease' }] : [],
+          error: null,
+        })
+      }
+      if (name === 'finish_meta_webhook_delivery') {
+        h.state.finishedDeliveries.push(Boolean(args.p_succeeded))
+        return Promise.resolve({ data: true, error: null })
+      }
       h.state.rpcCalls.push({ name, args })
       return Promise.resolve({ data: null, error: null })
     },
@@ -369,7 +390,11 @@ beforeEach(() => {
   h.state.conversation = { id: 'conv-1', unread_count: 0, account_id: 'acc-1' }
   h.state.upsertCalls = []
   h.state.rpcCalls = []
+  h.state.persistDelivery.mockReset()
+  h.state.persistDelivery.mockResolvedValue({ error: null })
   h.state.afterCallbacks = []
+  h.state.storedBody = null
+  h.state.finishedDeliveries = []
   h.state.automationStarted = 0
   h.state.automationCompleted = 0
   h.state.mirrorInboundMedia = true
@@ -1135,6 +1160,47 @@ describe('inbound webhook: automation waiting for a reply', () => {
 })
 
 describe('inbound webhook: oversized body cap', () => {
+  it('keeps CRM ingress and public webhooks while native inbound automation is disabled', async () => {
+    vi.stubEnv('ARTSPORT_DISABLE_NATIVE_INBOUND_AUTOMATION', 'true')
+    try {
+      await runWebhook()
+      expect(h.state.upsertCalls).not.toHaveLength(0)
+      expect(h.dispatchInboundToFlows).not.toHaveBeenCalled()
+      expect(h.resumeAwaitingReply).not.toHaveBeenCalled()
+      expect(h.dispatchInboundToAiReply).not.toHaveBeenCalled()
+      expect(h.dispatchWebhookEvent).toHaveBeenCalledWith(
+        expect.anything(), 'acc-1', 'message.received', expect.anything(),
+      )
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('answers 503 and schedules no processing when the durable write fails', async () => {
+    h.state.persistDelivery.mockResolvedValueOnce({ error: { message: 'db unavailable' } })
+    const rawBody = '{"entry":[]}'
+    const res = (await POST(signedPost(rawBody))) as unknown as { init?: { status?: number } }
+    expect(res.init?.status).toBe(503)
+    expect(h.state.persistDelivery).toHaveBeenCalledWith({ p_body: rawBody })
+    expect(h.state.afterCallbacks).toHaveLength(0)
+  })
+
+  it('replays a stored delivery only with the cron secret', async () => {
+    vi.stubEnv('AUTOMATION_CRON_SECRET', 'replay-secret')
+    h.state.storedBody = '{"entry":[]}'
+    const replay = (secret: string) => POST(new Request('http://localhost/api/whatsapp/webhook', {
+      method: 'POST',
+      headers: { 'x-cron-secret': secret },
+    })) as unknown as Promise<{ body: { claimed?: boolean }; init?: { status?: number } }>
+
+    expect((await replay('wrong')).init?.status).toBe(401)
+    expect(h.state.finishedDeliveries).toEqual([])
+    expect((await replay('replay-secret')).body).toEqual({ claimed: true })
+    expect(h.state.finishedDeliveries).toEqual([true])
+    expect((await replay('replay-secret')).body).toEqual({ claimed: false })
+    vi.unstubAllEnvs()
+  })
+
   it('answers 413 for a body over the cap and schedules no processing', async () => {
     const before = h.state.afterCallbacks.length
     const res = (await POST(signedPost('x'.repeat(MAX_WEBHOOK_BODY_BYTES + 1)))) as unknown as {

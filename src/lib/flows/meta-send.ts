@@ -1,3 +1,4 @@
+import { assertUpstreamSendersEnabled } from '@/lib/upstream-senders'
 import {
   sendInteractiveButtons,
   sendInteractiveList,
@@ -92,6 +93,7 @@ interface SendTextEngineArgs {
 export async function engineSendText(
   args: SendTextEngineArgs,
 ): Promise<{ whatsapp_message_id: string }> {
+  assertUpstreamSendersEnabled()
   const db = supabaseAdmin()
 
   const { data: contact, error: contactErr } = await db
@@ -206,6 +208,7 @@ interface SendMediaEngineArgs {
 export async function engineSendMedia(
   args: SendMediaEngineArgs,
 ): Promise<{ whatsapp_message_id: string }> {
+  assertUpstreamSendersEnabled()
   const db = supabaseAdmin()
 
   const { data: contact, error: contactErr } = await db
@@ -339,6 +342,7 @@ interface SendInteractiveListEngineArgs {
 export async function engineSendInteractiveButtons(
   args: SendInteractiveButtonsEngineArgs,
 ): Promise<{ whatsapp_message_id: string }> {
+  assertUpstreamSendersEnabled()
   return sendInteractiveViaMeta({ ...args, kind: 'buttons' })
 }
 
@@ -349,6 +353,7 @@ export async function engineSendInteractiveButtons(
 export async function engineSendInteractiveList(
   args: SendInteractiveListEngineArgs,
 ): Promise<{ whatsapp_message_id: string }> {
+  assertUpstreamSendersEnabled()
   return sendInteractiveViaMeta({ ...args, kind: 'list' })
 }
 

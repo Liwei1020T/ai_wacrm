@@ -290,7 +290,7 @@ export function AiConfig() {
                   onValueChange={(v) => handleProviderChange(v as AiProvider)}
                   disabled={disabled}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger aria-label={t('provider')}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -357,6 +357,7 @@ export function AiConfig() {
                   <button
                     type="button"
                     onClick={() => setShowKey((s) => !s)}
+                    aria-label={showKey ? t('hideKey') : t('showKey')}
                     className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                     tabIndex={-1}
                   >
@@ -445,7 +446,7 @@ export function AiConfig() {
                   {t('enableAssistantDesc')}
                 </p>
               </div>
-              <Switch
+              <Switch aria-label={t('enableAssistant')}
                 checked={isActive}
                 onCheckedChange={setIsActive}
                 disabled={disabled}
@@ -461,7 +462,7 @@ export function AiConfig() {
                   {t('autoReplyDesc')}
                 </p>
               </div>
-              <Switch
+              <Switch aria-label={t('autoReply')}
                 checked={autoReplyEnabled}
                 onCheckedChange={setAutoReplyEnabled}
                 disabled={disabled || !isActive}

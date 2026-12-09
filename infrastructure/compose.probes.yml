@@ -1,0 +1,83 @@
+services:
+  conversation-worker:
+    profiles: [conversation-worker]
+    build:
+      context: ${WACRM_BUILD_CONTEXT:-..}
+      target: conversation-worker
+    environment:
+      ARTSPORT_WORKER_ENABLED: ${ARTSPORT_WORKER_ENABLED:-false}
+      ARTSPORT_DISPATCH_ENABLED: ${ARTSPORT_DISPATCH_ENABLED:-false}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
+      WAHA_API_URL: http://waha:3000
+      WAHA_API_KEY: ${WAHA_API_KEY:-}
+      WAHA_CHAT_ALLOWLIST: ${WAHA_CHAT_ALLOWLIST:-}
+      SUPABASE_URL: http://api-gw:8000
+      SUPABASE_SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY:?Generate fresh Supabase API keys}
+      HERMES_API_URL: http://hermes:8642
+      API_SERVER_KEY: ${API_SERVER_KEY:?Generate a dedicated Hermes API key}
+      WACRM_INTERNAL_URL: http://api-gw:3000
+      AUTOMATION_CRON_SECRET: ${AUTOMATION_CRON_SECRET:-}
+    healthcheck:
+      test: [CMD, node, -e, "process.exit(Date.now()-require('fs').statSync('/tmp/worker-heartbeat').mtimeMs<120000?0:1)"]
+    networks: [default, hermes-probe, waha-probe]
+
+  hermes:
+    image: nousresearch/hermes-agent:v1.0.0@sha256:0e964bd756f03328d591d12e5457259fdc494f014defc800dfe36798f9d392a8
+    profiles: [hermes]
+    user: '10000:10000'
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    entrypoint: [/opt/hermes/.venv/bin/python, -m, hermes_cli.main]
+    command: [gateway, run]
+    environment:
+      API_SERVER_ENABLED: 'true'
+      API_SERVER_HOST: '0.0.0.0'
+      API_SERVER_KEY: ${API_SERVER_KEY:?Generate a dedicated Hermes API key}
+      HERMES_HOME: /opt/data
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+    networks: [hermes-probe]
+    tmpfs:
+      # Capped: Hermes keeps a session per turn here; a full disk fails turns, which hand off to staff.
+      - /opt/data:uid=10000,gid=10000,mode=0700,size=512m
+    configs:
+      - source: hermes-probe-config
+        target: /opt/data/config.yaml
+
+  worker-probe:
+    image: node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694
+    profiles: [hermes]
+    user: node
+    networks: [hermes-probe]
+    environment:
+      API_SERVER_KEY: ${API_SERVER_KEY:?Generate a dedicated Hermes API key}
+    command: ['node', '/probe.mjs']
+    configs:
+      - source: hermes-worker-probe
+        target: /probe.mjs
+
+  waha:
+    image: devlikeapro/waha:noweb-arm-2026.11.1@sha256:a16bc49fa4caf83ca1f0515223c147fccd71024380fb805f828736bfb9615b55
+    profiles: [waha]
+    environment:
+      WAHA_API_KEY: ${WAHA_API_KEY:?Generate a dedicated WAHA API key}
+      WAHA_DASHBOARD_ENABLED: 'false'
+      WHATSAPP_SWAGGER_ENABLED: 'false'
+      WHATSAPP_DEFAULT_ENGINE: NOWEB
+    networks: [waha-probe]
+    volumes:
+      - waha-sessions:/app/.sessions
+
+configs:
+  hermes-probe-config:
+    file: ./hermes-probe.yml
+  hermes-worker-probe:
+    file: ./hermes-worker-probe.mjs
+
+networks:
+  hermes-probe:
+    internal: true
+  waha-probe:
+    internal: true
+
+volumes:
+  waha-sessions:

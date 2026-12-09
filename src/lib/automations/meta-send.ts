@@ -1,3 +1,4 @@
+import { assertUpstreamSendersEnabled } from '@/lib/upstream-senders'
 import { sendTextMessage, sendTemplateMessage } from '@/lib/whatsapp/meta-api'
 import type { InteractiveMessagePayload } from '@/lib/whatsapp/interactive'
 import {
@@ -57,12 +58,14 @@ interface SendTemplateArgs {
 }
 
 export async function engineSendText(args: SendTextArgs): Promise<{ whatsapp_message_id: string }> {
+  assertUpstreamSendersEnabled()
   return sendViaMeta({ ...args, kind: 'text' })
 }
 
 export async function engineSendTemplate(
   args: SendTemplateArgs,
 ): Promise<{ whatsapp_message_id: string }> {
+  assertUpstreamSendersEnabled()
   return sendViaMeta({ ...args, kind: 'template' })
 }
 
@@ -88,6 +91,7 @@ interface SendInteractiveArgs {
 export async function engineSendInteractive(
   args: SendInteractiveArgs,
 ): Promise<{ whatsapp_message_id: string }> {
+  assertUpstreamSendersEnabled()
   const { payload, accountId, userId, conversationId, contactId } = args
   const common = { accountId, userId, conversationId, contactId }
   if (payload.kind === 'buttons') {

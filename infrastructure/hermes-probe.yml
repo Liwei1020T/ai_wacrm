@@ -1,0 +1,11 @@
+# DeepSeek direct API (Hermes built-in provider). The key comes from DEEPSEEK_API_KEY.
+# Model ids: curl -H "Authorization: Bearer $DEEPSEEK_API_KEY" https://api.deepseek.com/models
+model:
+  provider: deepseek
+  default: deepseek-flash
+platform_toolsets:
+  api_server: []
+memory:
+  memory_enabled: false
+  user_profile_enabled: false
+mcp_servers: {}

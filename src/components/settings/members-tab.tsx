@@ -386,7 +386,7 @@ export function MembersTab() {
                           {member.full_name || t('unnamed')}
                         </span>
                         {isSelf && (
-                          <Badge className="bg-muted text-muted-foreground border-border text-[10px] uppercase tracking-wide">
+                          <Badge className="bg-muted text-muted-foreground border-border text-[11px]">
                             {t('you')}
                           </Badge>
                         )}
@@ -424,7 +424,7 @@ export function MembersTab() {
                           v && handleRoleChange(member, v as AccountRole)
                         }
                       >
-                        <SelectTrigger
+                        <SelectTrigger aria-label={member.full_name || member.email || t('unnamed')}
                           className="w-32 bg-muted border-border text-foreground"
                           disabled={isBusy}
                         >

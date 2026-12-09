@@ -92,32 +92,32 @@
 
 :root,
 html[data-mode="dark"] {
-  --background: oklch(0.13 0.01 260);
+  --background: oklch(0.13 0.01 175);
   --foreground: oklch(0.985 0 0);
-  --card: oklch(0.18 0.01 260);
-  --card-2: oklch(0.205 0.01 260);
+  --card: oklch(0.18 0.01 175);
+  --card-2: oklch(0.205 0.01 175);
   --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.18 0.01 260);
+  --popover: oklch(0.18 0.01 175);
   --popover-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.22 0.01 260);
+  --secondary: oklch(0.22 0.01 175);
   --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.22 0.01 260);
-  --muted-foreground: oklch(0.65 0.01 260);
-  --accent: oklch(0.22 0.01 260);
+  --muted: oklch(0.22 0.01 175);
+  --muted-foreground: oklch(0.65 0.01 175);
+  --accent: oklch(0.22 0.01 175);
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.28 0.01 260);
-  --input: oklch(0.28 0.01 260);
+  --border: oklch(0.28 0.01 175);
+  --input: oklch(0.28 0.01 175);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
   --radius: 0.625rem;
-  --sidebar: oklch(0.16 0.01 260);
+  --sidebar: oklch(0.16 0.01 175);
   --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.22 0.01 260);
+  --sidebar-accent: oklch(0.22 0.01 175);
   --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(0.28 0.01 260);
+  --sidebar-border: oklch(0.28 0.01 175);
   --status-good: #0ca30c;
   --status-warning: #fab219;
   --status-serious: #ec835a;
@@ -125,32 +125,32 @@ html[data-mode="dark"] {
 }
 
 html[data-mode="light"] {
-  --background: oklch(0.99 0.002 260);
-  --foreground: oklch(0.21 0.01 260);
+  --background: oklch(0.99 0.002 175);
+  --foreground: oklch(0.21 0.01 175);
   --card: oklch(1 0 0);
-  --card-2: oklch(0.985 0.002 260);
-  --card-foreground: oklch(0.21 0.01 260);
+  --card-2: oklch(0.985 0.002 175);
+  --card-foreground: oklch(0.21 0.01 175);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.21 0.01 260);
-  --secondary: oklch(0.967 0.003 260);
-  --secondary-foreground: oklch(0.25 0.01 260);
-  --muted: oklch(0.967 0.003 260);
-  --muted-foreground: oklch(0.52 0.015 260);
-  --accent: oklch(0.96 0.004 260);
-  --accent-foreground: oklch(0.25 0.01 260);
+  --popover-foreground: oklch(0.21 0.01 175);
+  --secondary: oklch(0.967 0.003 175);
+  --secondary-foreground: oklch(0.25 0.01 175);
+  --muted: oklch(0.967 0.003 175);
+  --muted-foreground: oklch(0.52 0.015 175);
+  --accent: oklch(0.96 0.004 175);
+  --accent-foreground: oklch(0.25 0.01 175);
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0.004 260);
-  --input: oklch(0.922 0.004 260);
-  --chart-2: oklch(0.6 0.1 260);
-  --chart-3: oklch(0.7 0.06 260);
-  --chart-4: oklch(0.8 0.04 260);
-  --chart-5: oklch(0.87 0.03 260);
+  --border: oklch(0.922 0.004 175);
+  --input: oklch(0.922 0.004 175);
+  --chart-2: oklch(0.6 0.1 175);
+  --chart-3: oklch(0.7 0.06 175);
+  --chart-4: oklch(0.8 0.04 175);
+  --chart-5: oklch(0.87 0.03 175);
   --radius: 0.625rem;
-  --sidebar: oklch(0.985 0.002 260);
-  --sidebar-foreground: oklch(0.21 0.01 260);
-  --sidebar-accent: oklch(0.96 0.004 260);
-  --sidebar-accent-foreground: oklch(0.25 0.01 260);
-  --sidebar-border: oklch(0.922 0.004 260);
+  --sidebar: oklch(0.985 0.002 175);
+  --sidebar-foreground: oklch(0.21 0.01 175);
+  --sidebar-accent: oklch(0.96 0.004 175);
+  --sidebar-accent-foreground: oklch(0.25 0.01 175);
+  --sidebar-border: oklch(0.922 0.004 175);
   --status-good: #0b7f0b;
   --status-warning: #946100;
   --status-serious: #c2532a;
@@ -159,7 +159,23 @@ html[data-mode="light"] {
 
 /* ---- ACCENT: primary color ---- */
 
+/* Art Sport default: badminton-court green with a shuttle-lime highlight.
+ * White on --primary is 4.7:1 (WCAG AA for text). */
 :root,
+html[data-theme="court"] {
+  --primary: oklch(0.54 0.14 152);
+  --primary-foreground: oklch(0.985 0 0);
+  --primary-hover: oklch(0.6 0.14 152);
+  --primary-soft: oklch(0.54 0.14 152 / 0.14);
+  --primary-soft-2: oklch(0.54 0.14 152 / 0.24);
+  --ring: oklch(0.54 0.14 152);
+  --chart-1: oklch(0.54 0.14 152);
+  --chart-2: oklch(0.82 0.17 125);
+  --sidebar-primary: oklch(0.54 0.14 152);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-ring: oklch(0.54 0.14 152);
+}
+
 html[data-theme="violet"] {
   --primary: oklch(0.526 0.247 293);
   --primary-foreground: oklch(0.985 0 0);
@@ -232,6 +248,20 @@ html[data-theme="rose"] {
 @layer base {
   * {
     @apply border-border outline-ring/50;
+  }
+  /* Native controls and scrollbars follow the app's mode, not the OS. */
+  html[data-mode="dark"] { color-scheme: dark; }
+  html[data-mode="light"] { color-scheme: light; }
+  /* No double-tap zoom delay on controls. */
+  a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+  /* Reduced motion: spinners, skeletons and transitions settle instantly. */
+  @media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
   body {
     @apply bg-background text-foreground;

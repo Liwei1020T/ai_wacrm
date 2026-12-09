@@ -1,0 +1,39 @@
+# Overlay for the real host. Add with -f after the foundation and probe files:
+#   docker compose --env-file "$SUPABASE_DOCKER_DIR/.env" \
+#     -f infrastructure/compose.foundation.yml -f infrastructure/compose.probes.yml \
+#     -f infrastructure/compose.production.yml --profile conversation-worker up -d
+# Only cloudflared reaches the internet-facing routes. Configure the tunnel's
+# ingress in Cloudflare: the app (http://api-gw:3000) and the Supabase API paths
+# (/auth, /rest, /realtime, /storage -> http://api-gw:8000). Never Studio.
+services:
+  wacrm:
+    restart: unless-stopped
+  api-gw:
+    networks: [default, waha-probe]
+  conversation-worker:
+    restart: unless-stopped
+    logging: &logs
+      driver: json-file
+      options: { max-size: '10m', max-file: '5' }
+  hermes:
+    restart: unless-stopped
+    logging: *logs
+    # Model-provider egress, apart from WAHA's so neither container can reach the other. No published port.
+    networks: [hermes-probe, hermes-egress]
+  waha:
+    restart: unless-stopped
+    logging: *logs
+    networks: [waha-probe, waha-egress]
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.0@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254
+    profiles: [tunnel]
+    restart: unless-stopped
+    command: [tunnel, --no-autoupdate, run]
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    logging: *logs
+    networks: [default]
+
+networks:
+  hermes-egress: {}
+  waha-egress: {}

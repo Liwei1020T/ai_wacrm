@@ -182,6 +182,10 @@ vi.mock('@/lib/whatsapp/encryption', () => ({
   isLegacyFormat: () => false,
 }));
 
+// Every contact here is a Meta contact; WAHA routing has its own test.
+vi.mock('@/lib/whatsapp/waha-manual-send', () => ({
+  sendManualWaha: vi.fn(async () => ({ kind: 'not-waha' })),
+}));
 vi.mock('@/lib/flows/admin-client', () => ({
   // Only used for the best-effort "pause active flow run" write.
   supabaseAdmin: () => ({

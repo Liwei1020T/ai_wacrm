@@ -195,6 +195,9 @@ export interface Conversation {
   ai_autoreply_disabled?: boolean;
   ai_reply_count?: number;
   ai_handoff_summary?: string | null;
+  handling_mode?: 'AI' | 'HUMAN';
+  ownership_version?: number;
+  handoff_reason?: string | null;
 }
 
 // ============================================================

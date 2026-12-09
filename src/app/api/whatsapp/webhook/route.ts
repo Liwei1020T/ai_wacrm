@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'node:crypto'
 import { NextResponse, after } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { decrypt, encrypt, isLegacyFormat } from '@/lib/whatsapp/encryption'
@@ -239,8 +240,51 @@ export async function GET(request: Request) {
   }
 }
 
+// Claim one stored delivery, process it and record the outcome. A crash leaves
+// the lease to expire, so the delivery is processed again.
+async function processStoredDelivery(bodyHash: string | null): Promise<boolean> {
+  const claim = await supabaseAdmin().rpc('claim_meta_webhook_delivery', { p_body_hash: bodyHash })
+  if (claim.error) throw claim.error
+  const delivery = claim.data?.[0] as { body_hash: string; body: string; lease_token: string } | undefined
+  if (!delivery) return false
+  let succeeded = false
+  try {
+    await processWebhook(JSON.parse(delivery.body))
+    succeeded = true
+  } finally {
+    const finished = await supabaseAdmin().rpc('finish_meta_webhook_delivery', {
+      p_body_hash: delivery.body_hash,
+      p_lease_token: delivery.lease_token,
+      p_succeeded: succeeded,
+    })
+    if (finished.error) console.error('[webhook] could not record delivery outcome')
+  }
+  return true
+}
+
+function isReplayRequest(secret: string): boolean {
+  const expected = process.env.AUTOMATION_CRON_SECRET
+  if (!expected) return false
+  const a = Buffer.from(secret)
+  const b = Buffer.from(expected)
+  return a.length === b.length && timingSafeEqual(a, b)
+}
+
 // POST - Receive messages
 export async function POST(request: Request) {
+  // The worker asks the app to retry a delivery that was stored but never finished.
+  const replaySecret = request.headers.get('x-cron-secret')
+  if (replaySecret !== null) {
+    if (!isReplayRequest(replaySecret)) {
+      return NextResponse.json({ error: 'Invalid replay secret' }, { status: 401 })
+    }
+    try {
+      return NextResponse.json({ claimed: await processStoredDelivery(null) }, { status: 200 })
+    } catch {
+      return NextResponse.json({ error: 'Replay failed' }, { status: 500 })
+    }
+  }
+
   // Read raw body first so we can HMAC-verify the exact bytes Meta
   // signed. request.json() would re-encode and break the signature.
   const rawBody = await readCappedBody(request)
@@ -258,30 +302,26 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid signature' }, { status: 401 })
   }
 
-  let body: { entry?: WhatsAppWebhookEntry[] }
   try {
-    body = JSON.parse(rawBody)
+    JSON.parse(rawBody)
   } catch {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
   }
 
-  // Process AFTER the response so we ack Meta within their ~20s timeout
-  // (a slow ack triggers Meta retries + duplicate inserts), while still
-  // guaranteeing the work runs to completion.
-  //
-  // This MUST use `after()` rather than a detached `processWebhook(body)`
-  // promise: on serverless platforms (we run on Vercel) the function can
-  // be frozen or terminated the moment the response is sent, so a floating
-  // promise's DB writes are not guaranteed to finish. That dropped a
-  // non-deterministic *subset* of inbound messages — contacts/conversations
-  // were created but the message insert never landed, leaving conversations
-  // that show in the inbox with an empty thread, and no logs to explain it
-  // (see issue #301). `after()` hands the callback to the runtime, which
-  // keeps the function alive until it resolves (within the route's
-  // maxDuration).
+  try {
+    const { error } = await supabaseAdmin().rpc('record_meta_webhook_delivery', {
+      p_body: rawBody,
+    })
+    if (error) throw error
+  } catch {
+    console.error('[webhook] could not persist verified Meta delivery')
+    return NextResponse.json({ error: 'Could not persist delivery' }, { status: 503 })
+  }
+
+  // The stored delivery survives a crash here; the worker replays it.
   after(async () => {
     try {
-      await processWebhook(body)
+      await processStoredDelivery(createHash('sha256').update(rawBody, 'utf8').digest('hex'))
     } catch (error) {
       console.error('Error processing webhook:', error)
     }
@@ -370,12 +410,8 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
         .eq('phone_number_id', phoneNumberId)
 
       if (configError) {
-        console.error(
-          'Error fetching whatsapp_config for phone_number_id:',
-          phoneNumberId,
-          configError
-        )
-        continue
+        // Throwing keeps the delivery pending so it is retried.
+        throw new Error('Could not load whatsapp_config')
       }
 
       if (!configRows || configRows.length === 0) {
@@ -413,6 +449,7 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
           // the admin who saved the WhatsApp config.
           config.user_id,
           decryptedAccessToken,
+          phoneNumberId,
           // Default ON: the column is NOT NULL DEFAULT TRUE, but a row
           // read before migration 039 lands would have it undefined,
           // and losing attachments is the failure mode worth avoiding.
@@ -601,6 +638,7 @@ async function processMessage(
   // WhatsApp config; the choice is arbitrary post-017 but stable.
   configOwnerUserId: string,
   accessToken: string,
+  phoneNumberId: string,
   // Per-account opt-out for the inbound-media mirror (migration 039).
   // See parseMessageContent for what it turns off.
   mirrorMedia: boolean
@@ -625,7 +663,7 @@ async function processMessage(
     configOwnerUserId,
     identity
   )
-  if (!contactOutcome) return
+  if (!contactOutcome) throw new Error('Could not resolve contact')
   const contactRecord = contactOutcome.contact
 
   // Find or create conversation
@@ -634,7 +672,7 @@ async function processMessage(
     configOwnerUserId,
     contactRecord.id
   )
-  if (!convResult) return
+  if (!convResult) throw new Error('Could not resolve conversation')
   const conversation = convResult.conversation
 
   // Emit conversation.created as soon as the thread is opened — BEFORE
@@ -735,6 +773,7 @@ async function processMessage(
         // bytes had already been fetched successfully.
         media_type: mediaType,
         message_id: message.id,
+        meta_phone_number_id: phoneNumberId,
         status: 'delivered',
         created_at: receivedAt,
         reply_to_message_id: replyToInternalId,
@@ -757,7 +796,7 @@ async function processMessage(
 
   if (msgError) {
     console.error('Error inserting message:', msgError)
-    return
+    throw new Error('Could not insert message')
   }
 
   // Replayed delivery: the message already exists, so acknowledge it as a
@@ -807,6 +846,20 @@ async function processMessage(
   // so the broadcast's `replied_count` advances (via the aggregate
   // trigger installed in migration 003).
   await flagBroadcastReplyIfAny(accountId, contactRecord.id)
+
+  const publishInboundWebhook = () =>
+    dispatchWebhookEvent(supabaseAdmin(), accountId, 'message.received', {
+      conversation_id: conversation.id,
+      contact_id: contactRecord.id,
+      whatsapp_message_id: message.id,
+      content_type: contentType,
+      text: contentText,
+    })
+
+  if (process.env.ARTSPORT_DISABLE_NATIVE_INBOUND_AUTOMATION === 'true') {
+    await publishInboundWebhook()
+    return
+  }
 
   // ============================================================
   // Flow runner dispatch.
@@ -951,13 +1004,7 @@ async function processMessage(
   // when the account has no matching endpoint and never throws.
   // (conversation.created is emitted earlier, right after the thread is
   // opened.)
-  await dispatchWebhookEvent(supabaseAdmin(), accountId, 'message.received', {
-    conversation_id: conversation.id,
-    contact_id: contactRecord.id,
-    whatsapp_message_id: message.id,
-    content_type: contentType,
-    text: contentText,
-  })
+  await publishInboundWebhook()
 }
 
 async function parseMessageContent(

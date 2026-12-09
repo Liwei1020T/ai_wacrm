@@ -16,6 +16,7 @@
 // for API broadcasts exactly as it does for dashboard ones.
 // ============================================================
 
+import { assertUpstreamSendersEnabled } from '@/lib/upstream-senders'
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { sendTemplateMessage } from '@/lib/whatsapp/meta-api';
@@ -91,6 +92,7 @@ export async function createBroadcast(
   auditUserId: string,
   params: CreateBroadcastParams
 ): Promise<CreatedBroadcastPlan> {
+  assertUpstreamSendersEnabled()
   const { name, templateName, recipients } = params;
 
   if (!templateName) {
@@ -267,6 +269,7 @@ export async function deliverBroadcast(
   db: SupabaseClient,
   plan: BroadcastPlan
 ): Promise<void> {
+  assertUpstreamSendersEnabled()
   for (const recipient of plan.planned) {
     const variants = phoneVariants(recipient.phone);
     let sentMessageId: string | null = null;

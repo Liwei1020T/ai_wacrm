@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { Briefcase, ChevronDown, Plus, Radio, UserPlus, Zap } from 'lucide-react'
-import { useTranslations } from 'next-intl'
+import { useLocale, useTranslations } from 'next-intl'
 
 import { buttonVariants } from '@/components/ui/button'
 import {
@@ -30,30 +30,22 @@ const NEW_ITEMS = [
   { key: 'newAutomation', href: '/automations/new', icon: Zap },
 ] as const
 
-function partOfDay(date: Date): 'morning' | 'afternoon' | 'evening' {
-  const h = date.getHours()
-  if (h < 12) return 'morning'
-  if (h < 18) return 'afternoon'
-  return 'evening'
-}
 
 export function OverviewHeader({
   data,
   now,
-  name,
   range,
   onRangeChange,
 }: {
   data: DashboardOverview | null
   now: number
-  name: string | null
   range: OverviewRange
   onRangeChange: (range: OverviewRange) => void
 }) {
   const t = useTranslations('Dashboard.overview.header')
   const router = useRouter()
+  const locale = useLocale()
   const formatDuration = useFormatDuration()
-  const firstName = name?.trim().split(/\s+/)[0] || null
 
   let context: string | null = null
   if (data) {
@@ -73,9 +65,8 @@ export function OverviewHeader({
         {data ? (
           <>
             <h2 className="text-xl font-semibold tracking-tight text-foreground">
-              {firstName
-                ? t(`greeting.${partOfDay(new Date(now))}`, { name: firstName })
-                : t(`greetingNoName.${partOfDay(new Date(now))}`)}
+              {/* The page names the day, not a greeting; business dates are Kuala Lumpur time. */}
+              {new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kuala_Lumpur' }).format(now)}
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">{context}</p>
           </>

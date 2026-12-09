@@ -47,7 +47,7 @@ function DashboardPageInner() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const range = parseOverviewRange(searchParams.get('range'))
-  const { defaultCurrency, profile } = useAuth()
+  const { defaultCurrency } = useAuth()
 
   const [overview, setOverview] = useState<DashboardOverview | null>(null)
   const [failed, setFailed] = useState(false)
@@ -146,7 +146,6 @@ function DashboardPageInner() {
       <OverviewHeader
         data={data}
         now={now}
-        name={profile?.full_name ?? null}
         range={range}
         onRangeChange={handleRangeChange}
       />

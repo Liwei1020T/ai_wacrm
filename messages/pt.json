@@ -9,7 +9,7 @@
     "passwordLabel": "Senha",
     "forgotPassword": "Esqueceu a senha?",
     "passwordPlaceholder": "Digite sua senha",
-    "signingIn": "Entrando...",
+    "signingIn": "Entrando…",
     "signIn": "Entrar",
     "noAccount": "Não tem uma conta?",
     "createAccount": "Criar conta",
@@ -17,13 +17,15 @@
     "linkInvalid": "Não foi possível entrar com esse link. Se estava confirmando seu e-mail, ele já pode estar verificado — basta entrar abaixo. Para redefinir a senha, peça um novo link e abra-o no mesmo navegador em que o solicitou."
   },
   "Sidebar": {
-    "title": "Modelo de CRM para WhatsApp",
+    "title": "Art Sport CRM",
     "primaryNav": "Principal",
     "dashboard": "Painel",
     "inbox": "Caixa de entrada",
     "notifications": "Notificações",
     "contacts": "Contatos",
     "pipelines": "Pipelines",
+    "trials": "Aulas experimentais",
+    "academy": "Academia",
     "broadcasts": "Disparos",
     "automations": "Automações",
     "flows": "Fluxos",
@@ -37,6 +39,8 @@
     "roleAgent": "Agente",
     "roleViewer": "Visualizador",
     "closeMenu": "Fechar menu",
+    "collapseSidebar": "Recolher barra lateral",
+    "expandSidebar": "Expandir barra lateral",
     "defaultUser": "Usuário",
     "defaultAvatar": "Avatar",
     "menuProfile": "Perfil",
@@ -49,6 +53,8 @@
     "notifications": "Notificações",
     "contacts": "Contatos",
     "pipelines": "Pipelines",
+    "trials": "Aulas experimentais",
+    "academy": "Academia",
     "broadcasts": "Disparos",
     "automations": "Automações",
     "settings": "Configurações",
@@ -333,7 +339,7 @@
       "whatsappNotConnected": "O WhatsApp® não está conectado. Vá em Configurações para conectar sua conta."
     },
     "conversationList": {
-      "searchPlaceholder": "Buscar conversas...",
+      "searchPlaceholder": "Buscar conversas…",
       "filterAll": "Todas",
       "filterUnread": "Não lidas",
       "filterWaiting": "Aguardando resposta",
@@ -523,7 +529,7 @@
       "removeTag": "Remover {tag}",
       "tagUpdateFailed": "Não foi possível atualizar as tags do contato.",
       "noDeals": "Sem negócios",
-      "addNotePlaceholder": "Adicionar uma nota..."
+      "addNotePlaceholder": "Adicionar uma nota…"
     },
     "aiBanner": {
       "pausedTitle": "O assistente de IA está pausado aqui",
@@ -545,7 +551,7 @@
       "selectAllOnPage": "Selecionar todos os contatos desta página",
       "importBtn": "Importar",
       "addContactBtn": "Adicionar contato",
-      "searchPlaceholder": "Buscar por nome, telefone ou e-mail...",
+      "searchPlaceholder": "Buscar por nome, telefone ou e-mail…",
       "filterByTags": "Filtrar por tags",
       "clearAll": "Limpar tudo",
       "noTagsYet": "Nenhuma tag ainda.",
@@ -560,7 +566,7 @@
         "tags": "Tags",
         "createdAt": "Criado em"
       },
-      "loading": "Carregando contatos...",
+      "loading": "Carregando contatos…",
       "noContactsMatch": "Nenhum contato corresponde aos seus filtros.",
       "noContactsYet": "Nenhum contato ainda.",
       "addFirstContact": "Adicione seu primeiro contato",
@@ -599,7 +605,7 @@
       "companyLabel": "Empresa",
       "companyPlaceholder": "Acme Ltda.",
       "tagsLabel": "Tags",
-      "tagsPlaceholder": "Selecione tags...",
+      "tagsPlaceholder": "Selecione tags…",
       "noTagsFound": "Nenhuma tag encontrada.",
       "createTagAction": "Criar tag \"{value}\"",
       "cancel": "Cancelar",
@@ -613,7 +619,7 @@
       "viewExisting": "Ver {name}",
       "dupExact": "Já existe um contato com este número de telefone.",
       "dupSimilar": "Já existe um contato com um número muito parecido.",
-      "loadingTags": "Carregando tags...",
+      "loadingTags": "Carregando tags…",
       "noTagsAvailable": "Nenhuma tag disponível. Crie tags em Configurações.",
       "phoneRequired": "O número de telefone é obrigatório",
       "phoneNeedsCountryCode": "Inclua o código do país — o número deve começar com + (ex.: +5511999990000)",
@@ -630,7 +636,7 @@
         "tags": "Tags",
         "noTags": "Sem tags",
         "noDeals": "Sem negócios",
-        "addNotePlaceholder": "Adicionar uma nota..."
+        "addNotePlaceholder": "Adicionar uma nota…"
       },
       "actions": {
         "edit": "Editar",
@@ -648,14 +654,14 @@
       "customFields": "Campos personalizados",
       "noCustomFields": "Nenhum campo personalizado definido. Crie-os em Configurações.",
       "manageFields": "Gerenciar campos",
-      "enterCustomField": "Informe {name}...",
+      "enterCustomField": "Informe {name}…",
       "activityTab": {
         "title": "Histórico de atividade",
         "noActivity": "Nenhuma atividade ainda."
       },
       "notesTab": {
         "title": "Notas internas",
-        "placeholder": "Escreva uma nota...",
+        "placeholder": "Escreva uma nota…",
         "save": "Adicionar nota",
         "noNotes": "Nenhuma nota ainda."
       },
@@ -770,7 +776,7 @@
       "pipelineNamePlaceholder": "ex.: Vendas corporativas",
       "defaultStagesDesc": "As etapas padrão (Novo lead → Ganho) serão criadas automaticamente.",
       "cancel": "Cancelar",
-      "creating": "Criando...",
+      "creating": "Criando…",
       "createPipelineBtn": "Criar pipeline",
       "toastFailedLoadPipelines": "Falha ao carregar os pipelines",
       "toastFailedMoveDeal": "Falha ao mover o negócio",
@@ -811,18 +817,18 @@
       "assignedTo": "Atribuído a",
       "unassigned": "Não atribuído",
       "notes": "Notas",
-      "notesPlaceholder": "Adicionar notas...",
+      "notesPlaceholder": "Adicionar notas…",
       "status": "Status",
       "markAsWon": "Marcar como ganho",
       "markAsLost": "Marcar como perdido",
       "reopenDeal": "Reabrir negócio",
       "cancel": "Cancelar",
-      "saving": "Salvando...",
+      "saving": "Salvando…",
       "saveChanges": "Salvar alterações",
       "createDeal": "Criar negócio",
       "deletePrompt": "Excluir este negócio?",
       "confirm": "Confirmar",
-      "deleting": "Excluindo...",
+      "deleting": "Excluindo…",
       "deleteDeal": "Excluir negócio",
       "toastRequired": "Título, contato e etapa são obrigatórios",
       "toastFailedSave": "Falha ao salvar o negócio",
@@ -843,14 +849,14 @@
       "deletePipeline": "Excluir pipeline",
       "deletePipelineDesc": "Isso arquivará todos os negócios deste pipeline. Não é possível desfazer.",
       "cancel": "Cancelar",
-      "deleting": "Excluindo...",
+      "deleting": "Excluindo…",
       "deletePipelineBtn": "Excluir pipeline",
       "pipelineName": "Nome do pipeline",
       "stages": "Etapas",
       "newStageNamePlaceholder": "Nome da nova etapa",
       "add": "Adicionar",
       "createNewPipeline": "Criar um novo pipeline",
-      "saving": "Salvando...",
+      "saving": "Salvando…",
       "saveChanges": "Salvar alterações",
       "dragToReorder": "Arraste para reordenar",
       "changeColor": "Mudar cor",
@@ -1005,12 +1011,12 @@
         "customFieldDesc": "Enviar para contatos que atendem a uma regra de campo personalizado.",
         "csvDesc": "Envie um CSV com números de telefone (e nomes opcionais).",
         "selectTags": "Selecionar tags",
-        "searchTags": "Buscar tags...",
+        "searchTags": "Buscar tags…",
         "noTagsFound": "Nenhuma tag encontrada.",
         "excludeTags": "Excluir do público por tags (opcional)",
-        "searchExcludeTags": "Buscar tags para excluir do público...",
+        "searchExcludeTags": "Buscar tags para excluir do público…",
         "field": "Campo",
-        "selectField": "Selecione um campo...",
+        "selectField": "Selecione um campo…",
         "operator": "Operador",
         "operatorIs": "É",
         "operatorIsNot": "Não é",
@@ -1045,16 +1051,16 @@
         "typeCustom": "Campo personalizado",
         "staticValue": "Valor fixo",
         "contactField": "Campo do contato",
-        "selectContactField": "Selecione o campo...",
+        "selectContactField": "Selecione o campo…",
         "customField": "Campo personalizado",
-        "selectCustomField": "Selecione o campo personalizado...",
+        "selectCustomField": "Selecione o campo personalizado…",
         "preview": "Pré-visualização",
         "previewSample": "Mostrando pré-visualização com dados de exemplo.",
         "noPreview": "Pré-visualização indisponível.",
         "headerPreviewAlt": "Pré-visualização do cabeçalho",
         "mediaUrlRequired": "É necessária uma URL de mídia para enviar este modelo.",
         "mediaUrlInvalid": "Informe uma URL http(s) válida.",
-        "enterValue": "Informe o valor...",
+        "enterValue": "Informe o valor…",
         "loadingFields": "Carregando…",
         "noCustomFields": "Nenhum campo personalizado",
         "unmappedWarning": "Associe todas as variáveis antes de continuar — ainda faltam <mono>{keys}</mono>. Caso contrário, essas variáveis serão enviadas à Meta como strings vazias.",
@@ -1082,9 +1088,9 @@
         "variablesMapped": "{count} associadas",
         "saveDraft": "Salvar como rascunho",
         "sendNow": "Enviar disparo",
-        "sending": "Enviando...",
-        "preparing": "Preparando...",
-        "progressDesc": "Processando {current} de {total} destinatários...",
+        "sending": "Enviando…",
+        "preparing": "Preparando…",
+        "progressDesc": "Processando {current} de {total} destinatários…",
         "toastFailedPreview": "Falha ao carregar os dados da pré-visualização",
         "estimatedReach": "Alcance estimado",
         "language": "Idioma",
@@ -1142,7 +1148,7 @@
       "loadFailed": "Falha ao carregar as automações"
     },
     "edit": {
-      "loading": "Carregando...",
+      "loading": "Carregando…",
       "loadError": "Falha ao carregar ({status})",
       "back": "Voltar às automações"
     },
@@ -1662,7 +1668,7 @@
       "removeDialogTitle": "Remover membro",
       "removeDialogDesc": "Remover <bold>{name}</bold> da conta? A pessoa será desconectada desta conta e receberá uma nova conta pessoal no próximo login. O login dela não é excluído.",
       "cancel": "Cancelar",
-      "removing": "Removendo...",
+      "removing": "Removendo…",
       "removeBtn": "Remover membro"
     },
     "invite": {
@@ -1688,7 +1694,7 @@
       "labelPlaceholder": "ex.: Sara — equipe de suporte",
       "labelHint": "Ajuda você a lembrar para quem enviou o link na lista de pendentes abaixo.",
       "cancel": "Cancelar",
-      "creating": "Criando...",
+      "creating": "Criando…",
       "generateLink": "Gerar link",
       "labelTooLong": "O rótulo deve ter no máximo {max} caracteres",
       "copied": "Link do convite copiado",
@@ -1719,7 +1725,7 @@
       "deleteTag": "Excluir tag",
       "deleteConfirm": "Excluir a tag \"{name}\"? Isso a remove de todos os contatos e não pode ser desfeito.",
       "cancel": "Cancelar",
-      "deleting": "Excluindo...",
+      "deleting": "Excluindo…",
       "colors": {
         "red": "Vermelho",
         "orange": "Laranja",
@@ -1861,7 +1867,7 @@
       "title": "Conexão com o WhatsApp",
       "description": "Conecte sua API do WhatsApp Business da Meta. Credenciais, webhook e etapas de configuração ficam todos aqui.",
       "tokenCorrupted": "Não foi possível descriptografar o token armazenado",
-      "resetting": "Redefinindo...",
+      "resetting": "Redefinindo…",
       "resetConfig": "Redefinir configuração",
       "credentialsValid": "Credenciais válidas",
       "notConnected": "Não conectado",
@@ -1924,9 +1930,9 @@
       "webhookCopied": "URL do webhook copiada para a área de transferência",
       "phoneNumberIdPlaceholder": "ex.: 100234567890123",
       "wabaIdPlaceholder": "ex.: 100234567890456",
-      "saving": "Salvando...",
+      "saving": "Salvando…",
       "saveConfig": "Salvar configuração",
-      "testing": "Testando...",
+      "testing": "Testando…",
       "testConnection": "Testar conexão com a API",
       "setupInstructions": "Instruções de configuração",
       "setupInstructionsDesc": "Siga estas etapas para conectar sua API do WhatsApp Business.",
@@ -2049,9 +2055,13 @@
         "dark": "escuro"
       },
       "themes": {
+        "court": {
+          "name": "Quadra",
+          "tagline": "Padrão da Art Sport — verde de quadra de badminton."
+        },
         "violet": {
           "name": "Violeta",
-          "tagline": "O padrão — transmite confiança com um toque descontraído."
+          "tagline": "Transmite confiança com um toque descontraído."
         },
         "emerald": {
           "name": "Esmeralda",
@@ -2145,7 +2155,7 @@
       "currencyLabel": "Moeda",
       "adminOnlyHint": "Somente administradores da conta podem alterar a moeda padrão.",
       "save": "Salvar",
-      "saving": "Salvando...",
+      "saving": "Salvando…",
       "saveFailed": "Falha ao salvar a moeda padrão",
       "saveSuccess": "Moeda padrão atualizada"
     },
@@ -2159,7 +2169,7 @@
       "invalid": "Informe um número inteiro de 1 a 1440.",
       "adminOnlyHint": "Somente administradores da conta podem alterar a meta.",
       "save": "Salvar",
-      "saving": "Salvando...",
+      "saving": "Salvando…",
       "saveFailed": "Não foi possível salvar a meta de tempo de resposta",
       "saveSuccess": "Meta de tempo de resposta atualizada",
       "loadFailed": "Não foi possível carregar a meta de tempo de resposta"
@@ -2174,6 +2184,8 @@
       "provider": "Provedor",
       "model": "Modelo",
       "apiKey": "Chave de API",
+      "showKey": "Mostrar chave",
+      "hideKey": "Ocultar chave",
       "testKey": "Testar chave",
       "testSuccess": "A chave funciona — o provedor respondeu.",
       "testRejected": "O provedor rejeitou a solicitação.",
@@ -2269,7 +2281,7 @@
     "titleJoin": "Criar conta e entrar na equipe",
     "title": "Criar conta",
     "descJoin": "Confirme seu e-mail e depois aceite o convite para entrar na sua equipe.",
-    "desc": "Comece a usar o Modelo de CRM para WhatsApp",
+    "desc": "Comece a usar o Art Sport CRM",
     "fullNameLabel": "Nome completo",
     "fullNamePlaceholder": "João Silva",
     "emailLabel": "E-mail",
@@ -2278,7 +2290,7 @@
     "passwordPlaceholder": "Pelo menos 6 caracteres",
     "confirmPasswordLabel": "Confirmar senha",
     "confirmPasswordPlaceholder": "Repita sua senha",
-    "creating": "Criando conta...",
+    "creating": "Criando conta…",
     "submit": "Criar conta",
     "haveAccount": "Já tem uma conta?",
     "signIn": "Entrar"
@@ -2291,7 +2303,7 @@
     "desc": "Informe seu e-mail e enviaremos um link de redefinição",
     "emailLabel": "E-mail",
     "emailPlaceholder": "voce@exemplo.com",
-    "sending": "Enviando...",
+    "sending": "Enviando…",
     "sendLink": "Enviar link de redefinição"
   },
   "ResetPasswordPage": {
@@ -2302,10 +2314,10 @@
     "confirmPasswordLabel": "Confirmar nova senha",
     "confirmPasswordPlaceholder": "Repita a nova senha",
     "submit": "Atualizar senha",
-    "saving": "Atualizando...",
+    "saving": "Atualizando…",
     "passwordsMismatch": "As senhas não coincidem",
     "passwordTooShort": "A senha deve ter pelo menos 6 caracteres",
-    "checking": "Verificando seu link...",
+    "checking": "Verificando seu link…",
     "expiredTitle": "Este link não é mais válido",
     "expiredDesc": "Links de redefinição de senha funcionam uma vez e expiram em pouco tempo. Peça um novo e abra-o no mesmo navegador em que o solicitou.",
     "requestNewLink": "Pedir um novo link",
@@ -2428,7 +2440,7 @@
     "defaultListButton": "Menu"
   },
   "DashboardShell": {
-    "loading": "Carregando..."
+    "loading": "Carregando…"
   },
   "UiPrimitives": {
     "close": "Fechar"
@@ -2457,11 +2469,11 @@
     "daysAgo": "{count, plural, =1 {há # dia} other {há # dias}}"
   },
   "Handoff": {
-    "summary": "🤖 O agente de IA transferiu a conversa {count, plural, =0 {sem responder} =1 {após # resposta} other {após # respostas}}.",
+    "summary": "O agente de IA transferiu a conversa {count, plural, =0 {sem responder} =1 {após # resposta} other {após # respostas}}.",
     "lastMessage": " Última mensagem do cliente: “{message}”"
   },
   "Metadata": {
-    "description": "Modelo de CRM para WhatsApp que você pode hospedar por conta própria."
+    "description": "CRM da academia Art Sport para WhatsApp."
   },
   "Currency": {
     "USD": "Dólar americano",

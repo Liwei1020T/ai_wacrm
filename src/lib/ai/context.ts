@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { ChatMessage } from './types'
-import { aiContextMessageLimit } from './defaults'
+import { aiContextMessageLimit } from './defaults.ts'
 
 interface DbMessage {
   sender_type: 'customer' | 'agent' | 'bot'

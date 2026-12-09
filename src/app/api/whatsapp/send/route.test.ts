@@ -138,6 +138,7 @@ function makeSupabaseMock() {
 }
 
 let supabaseMock = makeSupabaseMock()
+const takeOver = vi.fn(async () => ({ error: null as { code: string } | null }))
 
 vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(async () => supabaseMock),
@@ -145,6 +146,7 @@ vi.mock('@/lib/supabase/server', () => ({
 
 vi.mock('@/lib/flows/admin-client', () => ({
   supabaseAdmin: () => ({
+    rpc: takeOver,
     from: () => {
       const b: Record<string, unknown> = {}
       const chain = () => b
@@ -202,6 +204,7 @@ describe('POST /api/whatsapp/send — contact_id template path', () => {
     callerRole = 'admin'
     supabaseMock = makeSupabaseMock()
     sendTemplateMessage.mockClear()
+    takeOver.mockResolvedValue({ error: null })
   })
 
   afterEach(() => {
@@ -225,6 +228,7 @@ describe('POST /api/whatsapp/send — contact_id template path', () => {
 
     // The template was sent to the contact's number.
     expect(sendTemplateMessage).toHaveBeenCalledTimes(1)
+    expect(takeOver).toHaveBeenCalledBefore(sendTemplateMessage)
     const args = (sendTemplateMessage.mock.calls[0] as unknown[])[0] as Record<
       string,
       unknown
@@ -282,6 +286,13 @@ describe('POST /api/whatsapp/send — contact_id template path', () => {
 
     expect(res.status).toBe(404)
     expect(json.error).toMatch(/contact not found/i)
+    expect(sendTemplateMessage).not.toHaveBeenCalled()
+  })
+
+  it('does not call the provider if the ownership write fails', async () => {
+    takeOver.mockResolvedValueOnce({ error: { code: 'DB_UNAVAILABLE' } })
+    const res = await postContactTemplate()
+    expect(res.status).toBe(503)
     expect(sendTemplateMessage).not.toHaveBeenCalled()
   })
 

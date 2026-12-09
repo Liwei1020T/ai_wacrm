@@ -31,7 +31,7 @@ import {
   isValidE164,
   normalizePhone,
   sanitizePhoneForMeta,
-} from './phone-utils'
+} from './phone-utils.ts'
 
 /** The `contacts[]` entry Meta pairs with an inbound message. */
 export interface WaContactPayload {

@@ -1,0 +1,38 @@
+services:
+  studio:
+    container_name: !reset null
+    profiles: [studio]
+  api-gw:
+    container_name: !reset null
+    ports: !override
+      - '127.0.0.1:8000:8000'
+      - '127.0.0.1:13000:3000'
+  auth:
+    container_name: !reset null
+  rest:
+    container_name: !reset null
+  realtime:
+    container_name: !reset null
+  storage:
+    container_name: !reset null
+    volumes:
+      - storage-data:/var/lib/storage
+  imgproxy:
+    container_name: !reset null
+    volumes:
+      - storage-data:/var/lib/storage:ro
+  meta:
+    container_name: !reset null
+  functions:
+    container_name: !reset null
+  db:
+    container_name: !reset null
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+  supavisor:
+    container_name: !reset null
+    ports: !reset []
+
+volumes:
+  postgres-data:
+  storage-data:

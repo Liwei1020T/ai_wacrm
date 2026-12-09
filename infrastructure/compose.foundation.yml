@@ -1,0 +1,41 @@
+name: artsport-v4
+
+include:
+  - path:
+      - ${SUPABASE_DOCKER_DIR:?Set SUPABASE_DOCKER_DIR to the pinned Supabase docker directory}/docker-compose.yml
+      - ./supabase.foundation.yml
+    env_file: ${SUPABASE_DOCKER_DIR}/.env
+
+services:
+  wacrm:
+    build:
+      context: ${WACRM_BUILD_CONTEXT:-..}
+      args:
+        NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8000
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${ANON_KEY:?Generate fresh Supabase API keys}
+        NEXT_PUBLIC_SITE_URL: http://127.0.0.1:13000
+    # The same loopback API URL works from server code and the host browser.
+    network_mode: service:api-gw
+    environment:
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8000
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${ANON_KEY}
+      NEXT_PUBLIC_SITE_URL: http://127.0.0.1:13000
+      SUPABASE_SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY:?Generate fresh Supabase API keys}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Generate a fresh 32-byte hex key}
+      ARTSPORT_DISABLE_NATIVE_INBOUND_AUTOMATION: 'true'
+      AUTOMATION_CRON_SECRET: ${AUTOMATION_CRON_SECRET:-}
+      META_APP_SECRET: ${META_APP_SECRET:-}
+      ARTSPORT_UPSTREAM_SENDERS: ${ARTSPORT_UPSTREAM_SENDERS:-false}
+      WAHA_CHAT_ALLOWLIST: ${WAHA_CHAT_ALLOWLIST:-}
+      ARTSPORT_ACCOUNT_ID: ${ARTSPORT_ACCOUNT_ID:-}
+      NOTION_TOKEN: ${NOTION_TOKEN:-}
+      NOTION_ROOT_PAGE_ID: ${NOTION_ROOT_PAGE_ID:-406ff8b9-aeba-8009-b40e-e186ff8077d6}
+      MCP_READ_TOKEN: ${MCP_READ_TOKEN:-}
+      WAHA_API_URL: ${WAHA_API_URL:-}
+      WAHA_API_KEY: ${WAHA_API_KEY:-}
+      WAHA_WEBHOOK_URL: ${WAHA_WEBHOOK_URL:-}
+      WAHA_WEBHOOK_SECRET: ${WAHA_WEBHOOK_SECRET:-}
+      WAHA_WEBHOOK_SESSION: ${WAHA_WEBHOOK_SESSION:-}
+    depends_on:
+      api-gw:
+        condition: service_healthy

@@ -1,3 +1,4 @@
+import { upstreamSendersEnabled, UPSTREAM_SENDERS_OFF } from '@/lib/upstream-senders'
 import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { sendTemplateMessage } from '@/lib/whatsapp/meta-api'
@@ -62,6 +63,9 @@ interface NewRecipient {
 }
 
 export async function POST(request: Request) {
+  if (!upstreamSendersEnabled()) {
+    return NextResponse.json({ error: UPSTREAM_SENDERS_OFF }, { status: 403 })
+  }
   try {
     // Requires the 'agent' role — `canSendMessages` in lib/auth/roles is
     // explicit that running broadcasts is a write operation and that

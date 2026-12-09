@@ -1,0 +1,53 @@
+-- The model quoted UTC times to parents. Times reach it in Kuala Lumpur time (SPEC: Asia/Kuala_Lumpur business dates).
+begin;
+
+create or replace function public.get_agent_context(p_conversation_id uuid)
+returns jsonb language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object(
+    'today', (now() at time zone 'Asia/Kuala_Lumpur')::date,
+    'phone', coalesce(nullif(ct.phone, ''), case when w.chat_id like '%@c.us' then '+' || split_part(w.chat_id, '@', 1) end),
+    'memory', (select jsonb_build_object('language', m.language, 'interest', m.interest)
+      from app_private.customer_memories m where m.contact_id = ct.id),
+    'students', coalesce((select jsonb_agg(jsonb_build_object('id', s.id, 'name', s.name, 'age', s.age,
+        'enrolled', s.enrolled)) from public.students s where s.contact_id = ct.id and s.account_id = c.account_id), '[]'),
+    'bookings', coalesce((select jsonb_agg(jsonb_build_object('id', b.id, 'revision', b.revision, 'status', b.status,
+        'student', s.name, 'sessionId', b.session_id, 'startAt', to_char(cs.start_at at time zone 'Asia/Kuala_Lumpur', 'YYYY-MM-DD"T"HH24:MI:SS"+08:00"'), 'class', k.name, 'venue', v.name))
+      from public.trial_bookings b
+      join public.students s on s.id = b.student_id and s.contact_id = ct.id
+      join public.class_sessions cs on cs.id = b.session_id
+      join public.class_types k on k.id = cs.class_type_id
+      join public.venues v on v.id = cs.venue_id
+      where b.account_id = c.account_id), '[]'),
+    'draft', (select jsonb_build_object('action', d.action_type, 'status', d.status, 'fields', d.fields)
+      from app_private.booking_drafts d where d.conversation_id = c.id
+        and d.status in ('COLLECTING', 'AWAITING_CONFIRMATION') and d.expires_at > now()),
+    'sessions', coalesce((select jsonb_agg(x order by x->>'startAt') from (
+      select jsonb_build_object('id', cs.id, 'startAt', to_char(cs.start_at at time zone 'Asia/Kuala_Lumpur', 'YYYY-MM-DD"T"HH24:MI:SS"+08:00"'), 'endAt', to_char(cs.end_at at time zone 'Asia/Kuala_Lumpur', 'YYYY-MM-DD"T"HH24:MI:SS"+08:00"'), 'class', k.name,
+        'minAge', k.min_age, 'maxAge', k.max_age, 'venue', v.name, 'area', a.name) as x
+      from public.class_sessions cs
+      join public.class_types k on k.id = cs.class_type_id and k.active
+      join public.venues v on v.id = cs.venue_id and v.active
+      join public.areas a on a.id = v.area_id and a.active
+      where cs.account_id = c.account_id and cs.status = 'SCHEDULED' and cs.trial_available
+        and cs.start_at > now() and cs.start_at < now() + interval '21 days'
+      order by cs.start_at limit 150) rows), '[]'),
+    'pricing', coalesce((select jsonb_agg(jsonb_build_object('class', k.name, 'venue', v.name, 'amount', p.amount,
+        'currency', p.currency, 'cycle', p.billing_cycle))
+      from public.pricing_plans p
+      join public.class_types k on k.id = p.class_type_id
+      left join public.venues v on v.id = p.venue_id
+      where p.account_id = c.account_id and p.active
+        and p.effective_from <= (now() at time zone 'Asia/Kuala_Lumpur')::date
+        and (p.effective_to is null or p.effective_to >= (now() at time zone 'Asia/Kuala_Lumpur')::date)), '[]'),
+    'accountId', c.account_id
+  )
+  from public.conversations c
+  join public.contacts ct on ct.id = c.contact_id and ct.account_id = c.account_id
+  left join app_private.waha_contacts w on w.contact_id = ct.id
+  where c.id = p_conversation_id;
+$$;
+
+revoke all on function public.get_agent_context(uuid) from public, anon, authenticated;
+grant execute on function public.get_agent_context(uuid) to service_role;
+
+commit;

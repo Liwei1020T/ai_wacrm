@@ -154,7 +154,7 @@ export function NodeConfigForm({
               placeholder={t("varKeyPlaceholder")}
               className="bg-muted font-mono text-xs"
             />
-            <p className="mt-1 text-[10px] text-muted-foreground">
+            <p className="mt-1 text-[11px] text-muted-foreground">
               {t("varKeyHelp")}{" "}
               <code className="rounded bg-muted px-1">
                 {"{{vars."}
@@ -636,7 +636,7 @@ function ConditionForm({
               onUpdateConfig({ subject: v as ConditionCfg["subject"] })
             }
           >
-            <SelectTrigger className="bg-muted">
+            <SelectTrigger aria-label={t("ifLabel")} className="bg-muted">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -659,7 +659,7 @@ function ConditionForm({
               value={cfg.subject_key ?? ""}
               onValueChange={(v) => onUpdateConfig({ subject_key: v })}
             >
-              <SelectTrigger className="bg-muted">
+              <SelectTrigger aria-label={t("tagLabel")} className="bg-muted">
                 <SelectValue placeholder={t("pickTag")} />
               </SelectTrigger>
               <SelectContent>
@@ -675,7 +675,7 @@ function ConditionForm({
               value={cfg.subject_key ?? ""}
               onValueChange={(v) => onUpdateConfig({ subject_key: v })}
             >
-              <SelectTrigger className="bg-muted">
+              <SelectTrigger aria-label={t("fieldLabel")} className="bg-muted">
                 <SelectValue placeholder={t("pickField")} />
               </SelectTrigger>
               <SelectContent>
@@ -712,7 +712,7 @@ function ConditionForm({
               onUpdateConfig({ operator: v as ConditionCfg["operator"] })
             }
           >
-            <SelectTrigger className="bg-muted">
+            <SelectTrigger aria-label={t("operatorLabel")} className="bg-muted">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -791,7 +791,7 @@ function SetTagForm({
               onUpdateConfig({ mode: v as SetTagCfg["mode"] })
             }
           >
-            <SelectTrigger className="bg-muted">
+            <SelectTrigger aria-label={t("actionLabel")} className="bg-muted">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -807,7 +807,7 @@ function SetTagForm({
               value={cfg.tag_id ?? ""}
               onValueChange={(v) => onUpdateConfig({ tag_id: v })}
             >
-              <SelectTrigger className="bg-muted">
+              <SelectTrigger aria-label={t("tagLabel")} className="bg-muted">
                 <SelectValue placeholder={t("pickTag")} />
               </SelectTrigger>
               <SelectContent>
@@ -963,7 +963,7 @@ function SendMediaForm({
             });
           }}
         >
-          <SelectTrigger className="bg-muted">
+          <SelectTrigger aria-label={t("mediaTypeLabel")} className="bg-muted">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

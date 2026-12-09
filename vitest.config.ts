@@ -16,6 +16,9 @@ export default defineConfig({
       ENCRYPTION_KEY:
         "0000000000000000000000000000000000000000000000000000000000000000",
       META_APP_SECRET: "test-meta-app-secret",
+      // Upstream tests exercise their senders; production default is off.
+      ARTSPORT_UPSTREAM_SENDERS: "true",
+      WAHA_CHAT_ALLOWLIST: "123@lid,123@c.us,15551230000",
     },
     clearMocks: true,
   },
