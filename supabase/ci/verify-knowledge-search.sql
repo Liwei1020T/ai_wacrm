@@ -1,5 +1,6 @@
 -- Rolled-back fixture: knowledge search finds English, Malay and Chinese questions, skips disabled
--- documents (099), and admin test questions go PENDING -> PROCESSING -> DONE once.
+-- documents (099), admin test questions go PENDING -> PROCESSING -> DONE once, and only the
+-- server or an admin can set the embeddings key (100).
 begin;
 do $$
 declare u uuid := gen_random_uuid(); acc uuid; doc uuid; q public.ai_test_questions;
@@ -50,6 +51,18 @@ begin
   exception when raise_exception then
     if sqlerrm not like 'Test limit%' then raise; end if;
   end;
+  -- Embeddings key (migration 100): refused without a server or admin identity.
+  begin
+    perform public.set_account_embeddings_key(acc, 'cipher');
+    raise exception 'key set without an identity';
+  exception when insufficient_privilege then null;
+  end;
+  perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+  perform public.set_account_embeddings_key(acc, 'cipher');
+  if public.get_account_embeddings_key(acc) <> 'cipher' then raise exception 'key not stored'; end if;
+  perform public.set_account_embeddings_key(acc, null);
+  if public.get_account_embeddings_key(acc) is not null then raise exception 'key not removed'; end if;
+  perform set_config('request.jwt.claims', '', true);
   if public.get_agent_test_context(acc) ? 'phone' and public.get_agent_test_context(acc)->>'phone' is not null then
     raise exception 'test context carries a phone';
   end if;

@@ -32,6 +32,8 @@ export function KnowledgeBasePanel() {
   const [question, setQuestion] = useState('')
   const [editing, setEditing] = useState<Draft | null>(null)
   const [busy, setBusy] = useState(false)
+  const [semantic, setSemantic] = useState<boolean | null>(null)
+  const [embeddingsKey, setEmbeddingsKey] = useState('')
 
   const load = useCallback(async () => {
     const [list, recent] = await Promise.all([
@@ -44,6 +46,20 @@ export function KnowledgeBasePanel() {
   }, [])
   useEffect(() => { void Promise.resolve().then(load) }, [load])
   useTableRefresh(LIVE_TABLES, load)
+  useEffect(() => {
+    if (!canEdit) return
+    void api<{ configured: boolean }>('/api/ai/knowledge/embeddings-key').then(r => setSemantic(r ? r.configured : null))
+  }, [canEdit])
+
+  async function setKey(key: string | null) {
+    const saved = await api<{ configured: boolean }>('/api/ai/knowledge/embeddings-key', 'PUT', { key })
+    if (!saved) return
+    setSemantic(saved.configured)
+    setEmbeddingsKey('')
+    if (!saved.configured) { toast.success('Search by meaning is off'); return }
+    const done = await api<{ reindexed?: number }>('/api/ai/knowledge/reindex', 'POST')
+    toast.success(`Search by meaning is on${done?.reindexed !== undefined ? `; ${done.reindexed} documents re-indexed` : ''}`)
+  }
 
   const needle = filter.trim().toLowerCase()
   const visible = docs?.filter(d => (!category || d.category === category)
@@ -108,6 +124,25 @@ export function KnowledgeBasePanel() {
         )}
       </div>
 
+      {canEdit && semantic !== null && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border p-3 text-sm">
+          <span className="font-medium">Search:</span>
+          <span className="text-muted-foreground">{semantic ? 'by meaning and keywords' : 'keywords only'}</span>
+          <div className="flex-1" />
+          {semantic ? (
+            <ActionButton size="sm" variant="ghost" onClick={async () => {
+              if (window.confirm('Turn off search by meaning? The AI falls back to keyword search.')) await setKey(null)
+            }}>Turn off</ActionButton>
+          ) : (
+            <form className="flex w-full gap-2 sm:w-auto" onSubmit={async e => { e.preventDefault(); await setKey(embeddingsKey) }}>
+              <input type="password" autoComplete="off" aria-label="OpenAI key for search by meaning" placeholder="OpenAI key (sk-…)"
+                value={embeddingsKey} onChange={e => setEmbeddingsKey(e.target.value)} className={cn(FIELD_CLASS, 'sm:w-64')} />
+              <Button type="submit" variant="outline" disabled={!embeddingsKey.trim()}>Turn on</Button>
+            </form>
+          )}
+        </div>
+      )}
+
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative w-full max-w-xs">
@@ -134,26 +169,26 @@ export function KnowledgeBasePanel() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Title</TableHead><TableHead>Category</TableHead><TableHead>Language</TableHead>
-                    <TableHead>AI uses it</TableHead><TableHead>Updated</TableHead>
+                    <TableHead>Title</TableHead><TableHead className="hidden sm:table-cell">Category</TableHead><TableHead className="hidden sm:table-cell">Language</TableHead>
+                    <TableHead>AI uses it</TableHead><TableHead className="hidden sm:table-cell">Updated</TableHead>
                     {canEdit && <TableHead><span className="sr-only">Actions</span></TableHead>}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {visible.map(d => (
                     <TableRow key={d.id} className={d.enabled ? undefined : 'text-muted-foreground'}>
-                      <TableCell className="max-w-72 truncate" title={d.title}>{d.title}</TableCell>
-                      <TableCell>{CATEGORY[d.category] ?? d.category}</TableCell>
-                      <TableCell>{d.language ? LANGUAGE[d.language] : 'Any'}</TableCell>
+                      <TableCell className="max-w-40 truncate sm:max-w-72" title={d.title}>{d.title}</TableCell>
+                      <TableCell className="hidden sm:table-cell">{CATEGORY[d.category] ?? d.category}</TableCell>
+                      <TableCell className="hidden sm:table-cell">{d.language ? LANGUAGE[d.language] : 'Any'}</TableCell>
                       <TableCell>
                         <input type="checkbox" aria-label={`AI uses ${d.title}`} checked={d.enabled} disabled={!canEdit}
                           onChange={async e => { if (await api(`/api/ai/knowledge/${d.id}`, 'PATCH', { enabled: e.target.checked })) await load() }} />
                       </TableCell>
-                      <TableCell className="whitespace-nowrap">{malaysiaTime(d.updated_at)}</TableCell>
+                      <TableCell className="hidden sm:table-cell whitespace-nowrap">{malaysiaTime(d.updated_at)}</TableCell>
                       {canEdit && (
                         <TableCell className="text-right whitespace-nowrap">
-                          <Button size="sm" variant="ghost" onClick={() => setEditing({ ...d, language: d.language ?? '' })}>Edit</Button>
-                          <ActionButton size="sm" variant="ghost" onClick={async () => {
+                          <Button size="sm" variant="ghost" aria-label={`Edit ${d.title}`} onClick={() => setEditing({ ...d, language: d.language ?? '' })}>Edit</Button>
+                          <ActionButton size="sm" variant="ghost" aria-label={`Delete ${d.title}`} onClick={async () => {
                             if (window.confirm(`Delete "${d.title}"?`) && await api(`/api/ai/knowledge/${d.id}`, 'DELETE')) await load()
                           }}>Delete</ActionButton>
                         </TableCell>

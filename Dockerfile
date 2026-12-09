@@ -9,7 +9,7 @@ COPY package.json package-lock.json ./
 RUN npm ci
 
 FROM deps AS conversation-worker
-COPY --chown=node:node src/lib/ai/context.ts src/lib/ai/defaults.ts src/lib/ai/types.ts src/lib/ai/conversation-worker.ts src/lib/ai/agent-turn.ts src/lib/ai/confirmation-template.ts src/lib/ai/coach-worker.ts src/lib/ai/hermes-reply.ts src/lib/ai/run-conversation-worker.ts src/lib/ai/outbound-worker.ts src/lib/ai/test-question-worker.ts ./src/lib/ai/
+COPY --chown=node:node src/lib/ai/context.ts src/lib/ai/defaults.ts src/lib/ai/types.ts src/lib/ai/conversation-worker.ts src/lib/ai/agent-turn.ts src/lib/ai/confirmation-template.ts src/lib/ai/coach-worker.ts src/lib/ai/hermes-reply.ts src/lib/ai/run-conversation-worker.ts src/lib/ai/outbound-worker.ts src/lib/ai/test-question-worker.ts src/lib/ai/knowledge-search.ts ./src/lib/ai/
 COPY --chown=node:node src/lib/whatsapp/meta-ai-send.ts src/lib/whatsapp/meta-text.ts src/lib/whatsapp/encryption.ts src/lib/whatsapp/wa-identity.ts src/lib/whatsapp/phone-utils.ts src/lib/whatsapp/waha-send.ts src/lib/whatsapp/meta-coach-send.ts src/lib/whatsapp/waha-events.ts src/lib/whatsapp/waha-guard.ts ./src/lib/whatsapp/
 USER node
 CMD ["node", "--experimental-strip-types", "src/lib/ai/run-conversation-worker.ts"]

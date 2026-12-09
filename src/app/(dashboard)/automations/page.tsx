@@ -84,6 +84,7 @@ export default function AutomationsPage() {
 
   useEffect(() => {
     load()
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- load once on mount
   }, [])
 
   async function toggleActive(a: Automation, next: boolean) {

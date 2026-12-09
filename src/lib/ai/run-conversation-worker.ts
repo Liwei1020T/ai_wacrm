@@ -4,6 +4,7 @@ import { createClient } from '@supabase/supabase-js'
 import { dispatchNextCoachNotification } from './coach-worker.ts'
 import { processNextConversation } from './conversation-worker.ts'
 import { answerNextTestQuestion } from './test-question-worker.ts'
+import { createKnowledgeSearch } from './knowledge-search.ts'
 import { dispatchNextAiReply } from './outbound-worker.ts'
 import { sendMetaAiReply } from '../whatsapp/meta-ai-send.ts'
 import { sendMetaCoachNotice } from '../whatsapp/meta-coach-send.ts'
@@ -40,6 +41,8 @@ async function main() {
   const waha = dispatchEnabled ? createWahaTextSender(WAHA_API_URL!, WAHA_API_KEY!, fetch, { humanize: process.env.WAHA_HUMANIZE !== 'false' }) : null
   const wahaCoach = dispatchEnabled ? createWahaTextSender(WAHA_API_URL!, WAHA_API_KEY!, fetch, { humanize: process.env.WAHA_HUMANIZE !== 'false', groups: true }) : null
 
+  const search = createKnowledgeSearch(db, WACRM_INTERNAL_URL, AUTOMATION_CRON_SECRET)
+
   async function poll(run: () => Promise<string>, name: string, idleMs = 1_000) {
     while (!stop.signal.aborted) {
       try {
@@ -75,8 +78,8 @@ async function main() {
   }
 
   await Promise.all([
-    poll(() => processNextConversation(db, reply), 'Conversation worker'),
-    poll(() => answerNextTestQuestion(db, reply), 'Test question worker', 2_000),
+    poll(() => processNextConversation(db, reply, search), 'Conversation worker'),
+    poll(() => answerNextTestQuestion(db, reply, search), 'Test question worker', 2_000),
     poll(generateSessions, 'Session generator', 3_600_000),
     WACRM_INTERNAL_URL && AUTOMATION_CRON_SECRET && poll(replayWebhooks, 'Webhook replay', 15_000),
     waha && poll(() => dispatchNextAiReply(db, (message, signal, stillWanted) =>

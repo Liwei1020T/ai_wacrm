@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { databaseError, requireAdminWrite } from '@/lib/academy/http'
-import { loadAiConfig } from '@/lib/ai/config'
+import { loadEmbeddingsKey } from '@/lib/ai/config'
 import { ingestDocument } from '@/lib/ai/knowledge'
 import { isUuid } from '@/lib/api/v1/pagination'
 import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account'
@@ -112,8 +112,8 @@ export async function PATCH(request: Request) {
     const linked = await db.from('notion_documents').update({ knowledge_document_id: documentId }).eq('id', doc.id)
     if (linked.error) return databaseError(linked.error)
     // ingestDocument inserts the new chunks before removing the old ones.
-    const config = await loadAiConfig(db, accountId, { requireActive: false }).catch(() => null)
-    await ingestDocument(db, accountId, { embeddingsApiKey: config?.embeddingsApiKey ?? null }, documentId!, row.content)
+    const { key: embeddingsApiKey } = await loadEmbeddingsKey(db, accountId).catch(() => ({ key: null }))
+    await ingestDocument(db, accountId, { embeddingsApiKey }, documentId!, row.content)
     const published = await db.from('notion_documents').update({
       status: 'PUBLISHED', published_hash: doc.content_hash, published_version: doc.published_version + 1,
     }).eq('id', doc.id)

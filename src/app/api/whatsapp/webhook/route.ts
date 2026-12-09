@@ -1,8 +1,8 @@
-import { createHash, timingSafeEqual } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { NextResponse, after } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { decrypt, encrypt, isLegacyFormat } from '@/lib/whatsapp/encryption'
-import { getMediaUrl, downloadMedia } from '@/lib/whatsapp/meta-api'
+import { getMediaUrl } from '@/lib/whatsapp/meta-api'
 import { mirrorInboundMedia } from '@/lib/whatsapp/mirror-inbound-media'
 import { normalizePhone } from '@/lib/whatsapp/phone-utils'
 import {
@@ -24,6 +24,7 @@ import { resumeAwaitingReply, runAutomationsForTrigger } from '@/lib/automations
 import { dispatchInboundToFlows } from '@/lib/flows/engine'
 import { dispatchInboundToAiReply } from '@/lib/ai/auto-reply'
 import { dispatchWebhookEvent } from '@/lib/webhooks/deliver'
+import { matchesCronSecret } from '@/lib/auth/cron-secret'
 import {
   applyBroadcastRecipientStatus,
   flagBroadcastReply,
@@ -262,20 +263,12 @@ async function processStoredDelivery(bodyHash: string | null): Promise<boolean> 
   return true
 }
 
-function isReplayRequest(secret: string): boolean {
-  const expected = process.env.AUTOMATION_CRON_SECRET
-  if (!expected) return false
-  const a = Buffer.from(secret)
-  const b = Buffer.from(expected)
-  return a.length === b.length && timingSafeEqual(a, b)
-}
-
 // POST - Receive messages
 export async function POST(request: Request) {
   // The worker asks the app to retry a delivery that was stored but never finished.
   const replaySecret = request.headers.get('x-cron-secret')
   if (replaySecret !== null) {
-    if (!isReplayRequest(replaySecret)) {
+    if (!matchesCronSecret(replaySecret)) {
       return NextResponse.json({ error: 'Invalid replay secret' }, { status: 401 })
     }
     try {

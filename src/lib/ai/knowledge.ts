@@ -16,9 +16,10 @@ export interface IngestResult {
 
 const CHUNK_DELETE_BATCH = 100
 
-interface MatchRow {
+export interface MatchRow {
   id: string
   content: string
+  title?: string
 }
 
 /**
@@ -94,6 +95,17 @@ export async function retrieveKnowledge(
   queryText: string,
   k = 5,
 ): Promise<string[]> {
+  return (await retrieveKnowledgeChunks(db, accountId, config, queryText, k)).map(row => row.content)
+}
+
+/** Same as retrieveKnowledge, keeping each chunk's id and document title. */
+export async function retrieveKnowledgeChunks(
+  db: SupabaseClient,
+  accountId: string,
+  config: Pick<AiConfig, 'embeddingsApiKey'>,
+  queryText: string,
+  k = 5,
+): Promise<MatchRow[]> {
   const query = queryText.trim()
   if (!query || k <= 0) return []
 
@@ -111,7 +123,7 @@ export async function retrieveKnowledge(
     return []
   }
 
-  const picked = new Map<string, string>() // id → content, preserves order
+  const picked = new Map<string, MatchRow>() // id → row, preserves order
 
   // Semantic path.
   if (config.embeddingsApiKey) {
@@ -124,7 +136,7 @@ export async function retrieveKnowledge(
           p_match_count: k,
         })
         if (!error && Array.isArray(data)) {
-          for (const row of data as MatchRow[]) picked.set(row.id, row.content)
+          for (const row of data as MatchRow[]) picked.set(row.id, row)
         }
       }
     } catch (err) {
@@ -143,7 +155,7 @@ export async function retrieveKnowledge(
       if (!error && Array.isArray(data)) {
         for (const row of data as MatchRow[]) {
           if (picked.size >= k) break
-          if (!picked.has(row.id)) picked.set(row.id, row.content)
+          if (!picked.has(row.id)) picked.set(row.id, row)
         }
       }
     } catch (err) {

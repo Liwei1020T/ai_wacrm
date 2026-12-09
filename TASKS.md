@@ -51,6 +51,8 @@ The user authorized local Phase 1 work while Phase 0 external acceptance is pend
 - [x] Privacy policy draft at `/privacy` (en/zh/ms).
 - [x] Live updates on Trials, Academy and Contacts.
 - [x] Knowledge base in Academy with categories, on/off and a real-agent test box.
+- [x] Search by meaning wired to the agent (needs an OpenAI key to switch on); six FAQ templates (off until filled in).
+- [ ] Fill in and switch on the knowledge templates (owner).
 - [ ] Fill the legal entity, registration number and privacy contact in `src/app/privacy/page.tsx`.
 - [ ] Restart WAHA at a time the owner picks so `waha-egress` applies.
 

@@ -33,7 +33,7 @@ describe('test question worker', () => {
     expect(input.business.knowledge).toEqual(['Bring a racket.'])
     expect(input.business).not.toHaveProperty('accountId')
     expect(JSON.stringify(input)).not.toContain('+60100000003')
-    expect(finish()).toEqual({ p_id: 'q1', p_reply: 'Bring a racket.', p_handoff: null, p_sources: [{ title: 'What to bring', rank: 0.4 }] })
+    expect(finish()).toEqual({ p_id: 'q1', p_reply: 'Bring a racket.', p_handoff: null, p_sources: [{ title: 'What to bring' }] })
   })
 
   it('records a handoff', async () => {

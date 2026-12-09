@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { checkReplyLanguage, planTurn, type AgentContext, type Turn } from './agent-turn.ts'
 import { buildConversationContext } from './context.ts'
 import { ATTACHMENT_NOTE } from '../whatsapp/waha-events.ts'
+import { keywordSearch, type KnowledgeSearch } from './knowledge-search.ts'
 import type { ChatMessage } from './types'
 
 export type ModelInput = { messages: ChatMessage[]; business: Omit<AgentContext, 'accountId'> & { knowledge: string[] } }
@@ -15,6 +16,7 @@ export function modelBusiness(business: Omit<AgentContext, 'accountId'>, knowled
 export async function processNextConversation(
   db: SupabaseClient,
   generate: (input: ModelInput, signal: AbortSignal) => Promise<unknown>,
+  search: KnowledgeSearch = keywordSearch(db),
 ) {
   const claim = await db.rpc('claim_conversation_work').maybeSingle()
   if (claim.error) throw claim.error
@@ -54,11 +56,8 @@ export async function processNextConversation(
       if (handed.error) throw handed.error
       return handed.data ? 'handoff' : 'stale'
     }
-    // Only admin-published documents live in this index; a miss is not an error.
-    const matches = await db.rpc('match_ai_knowledge_fts', {
-      p_account_id: accountId, p_query: last.content.slice(0, 500), p_match_count: 5,
-    })
-    const knowledge = ((matches.data ?? []) as { content: string }[]).map(row => row.content)
+    // Only admin-published, enabled documents are searched; a miss is not an error.
+    const knowledge = (await search(accountId, last.content)).map(row => row.content)
     const output = await generate({ messages, business: modelBusiness(business, knowledge) }, AbortSignal.timeout(30_000))
     turn = checkReplyLanguage(last.content, planTurn(output, { accountId, ...business }))
   } catch {

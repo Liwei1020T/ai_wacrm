@@ -33,7 +33,7 @@ vi.mock('@/lib/academy/http', () => ({
 }))
 vi.mock('@/lib/auth/account', () => ({ getCurrentAccount: vi.fn(), toErrorResponse: () => new Response(null, { status: 500 }) }))
 vi.mock('@/lib/flows/admin-client', () => ({ supabaseAdmin: () => (globalThis as unknown as { fakeDb: unknown }).fakeDb }))
-vi.mock('@/lib/ai/config', () => ({ loadAiConfig: async () => null }))
+vi.mock('@/lib/ai/config', () => ({ loadEmbeddingsKey: async () => ({ key: null, corrupt: false }) }))
 vi.mock('@/lib/ai/knowledge', () => ({ ingestDocument: vi.fn() }))
 
 import { PATCH, POST } from './route'

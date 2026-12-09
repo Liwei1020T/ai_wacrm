@@ -104,9 +104,15 @@ export async function loadEmbeddingsKey(
     .select('embeddings_api_key')
     .eq('account_id', accountId)
     .maybeSingle()
-  if (error || !data?.embeddings_api_key) return { key: null, corrupt: false }
+  let cipher: string | null = error ? null : data?.embeddings_api_key ?? null
+  // Art Sport: the key set in Academy → Knowledge base (migration 100), without a chat-bot config.
+  if (!cipher) {
+    const own = await db.rpc('get_account_embeddings_key', { p_account_id: accountId })
+    cipher = own.error ? null : (own.data as string | null)
+  }
+  if (!cipher) return { key: null, corrupt: false }
   try {
-    return { key: decrypt(data.embeddings_api_key), corrupt: false }
+    return { key: decrypt(cipher), corrupt: false }
   } catch {
     console.error(
       `[ai config] embeddings key for account ${accountId} could not be decrypted — check ENCRYPTION_KEY.`,
