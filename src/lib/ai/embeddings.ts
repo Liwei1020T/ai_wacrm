@@ -18,6 +18,9 @@ const t = getT('LibErrors')
 
 const OPENAI_EMBEDDINGS_URL = 'https://api.openai.com/v1/embeddings'
 
+// Any OpenAI-compatible embeddings endpoint, e.g. OpenCode Go's; set by the operator, not by admins.
+const embeddingsUrl = () => process.env.EMBEDDINGS_API_URL || OPENAI_EMBEDDINGS_URL
+
 export const EMBEDDING_MODEL = 'text-embedding-3-small'
 export const EMBEDDING_DIMENSIONS = 1536
 
@@ -54,7 +57,7 @@ export async function embedTexts(
 
     let res: Response
     try {
-      res = await fetch(OPENAI_EMBEDDINGS_URL, {
+      res = await fetch(embeddingsUrl(), {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${apiKey}`,
@@ -68,7 +71,7 @@ export async function embedTexts(
     }
 
     if (!res.ok) {
-      throw await providerHttpError('OpenAI embeddings', res)
+      throw await providerHttpError('Embeddings', res)
     }
 
     const data = (await res.json().catch(() => null)) as EmbeddingResponse | null

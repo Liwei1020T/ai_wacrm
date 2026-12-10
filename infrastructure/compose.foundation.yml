@@ -31,6 +31,8 @@ services:
       NOTION_TOKEN: ${NOTION_TOKEN:-}
       NOTION_ROOT_PAGE_ID: ${NOTION_ROOT_PAGE_ID:-406ff8b9-aeba-8009-b40e-e186ff8077d6}
       MCP_READ_TOKEN: ${MCP_READ_TOKEN:-}
+      # Knowledge search by meaning; the key is set in Academy → Knowledge base.
+      EMBEDDINGS_API_URL: ${EMBEDDINGS_API_URL:-https://opencode.ai/inference/go/openai/v1/embeddings}
       WAHA_API_URL: ${WAHA_API_URL:-}
       WAHA_API_KEY: ${WAHA_API_KEY:-}
       WAHA_WEBHOOK_URL: ${WAHA_WEBHOOK_URL:-}

@@ -45,6 +45,18 @@ describe('embedTexts', () => {
     ).toBe('Bearer sk-x')
   })
 
+  it('uses EMBEDDINGS_API_URL when set (OpenCode Go)', async () => {
+    const fetchMock = vi.fn(async () => okEmbeddings(1))
+    vi.stubGlobal('fetch', fetchMock)
+    vi.stubEnv('EMBEDDINGS_API_URL', 'https://opencode.ai/inference/go/openai/v1/embeddings')
+    try {
+      await embedTexts('go-key', ['a'])
+    } finally {
+      vi.unstubAllEnvs()
+    }
+    expect((fetchMock.mock.calls[0] as unknown[])[0]).toBe('https://opencode.ai/inference/go/openai/v1/embeddings')
+  })
+
   it('splits large inputs into multiple batches', async () => {
     const fetchMock = vi.fn(async (_url: string, opts: { body: string }) => {
       const n = JSON.parse(opts.body).input.length

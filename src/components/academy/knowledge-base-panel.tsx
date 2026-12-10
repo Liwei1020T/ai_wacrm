@@ -135,7 +135,7 @@ export function KnowledgeBasePanel() {
             }}>Turn off</ActionButton>
           ) : (
             <form className="flex w-full gap-2 sm:w-auto" onSubmit={async e => { e.preventDefault(); await setKey(embeddingsKey) }}>
-              <input type="password" autoComplete="off" aria-label="OpenAI key for search by meaning" placeholder="OpenAI key (sk-…)"
+              <input type="password" autoComplete="off" aria-label="OpenCode Go key for search by meaning" placeholder="OpenCode Go key"
                 value={embeddingsKey} onChange={e => setEmbeddingsKey(e.target.value)} className={cn(FIELD_CLASS, 'sm:w-64')} />
               <Button type="submit" variant="outline" disabled={!embeddingsKey.trim()}>Turn on</Button>
             </form>

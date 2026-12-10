@@ -16,7 +16,7 @@ export async function GET() {
   }
 }
 
-/** PUT { key: string | null } (admin+) — check the OpenAI key with one tiny embedding, then store it encrypted. */
+/** PUT { key: string | null } (admin+) — check the key against the embeddings endpoint with one tiny embedding, then store it encrypted. */
 export async function PUT(request: Request) {
   try {
     const { supabase, accountId, userId } = await requireRole('admin')
@@ -29,7 +29,7 @@ export async function PUT(request: Request) {
       try {
         await embedTexts(key, ['test'])
       } catch {
-        return NextResponse.json({ error: 'OpenAI rejected this key for embeddings' }, { status: 400 })
+        return NextResponse.json({ error: 'The embeddings service rejected this key' }, { status: 400 })
       }
     }
     const { error } = await supabase.rpc('set_account_embeddings_key', { p_account_id: accountId, p_encrypted_key: key && encrypt(key) })

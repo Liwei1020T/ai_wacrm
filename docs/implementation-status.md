@@ -289,3 +289,9 @@ Owner decisions: a class with no age range takes any age; a clearly adult studen
 - Live checks: the worker reached the internal route (200, wrong secret 401); a Chinese test question was answered DONE through it with the Notion trial document as source.
 - Gates: tsc clean; vitest 182 files / 1,843 tests; eslint 0 problems; verify-clean-migrations 98 migrations, all fixtures (knowledge fixture covers the key functions and the daily cap) and both race checks. App and worker rebuilt; WAHA not touched.
 
+## Embeddings through OpenCode Go (2026-12-10)
+
+- The embeddings endpoint is now `EMBEDDINGS_API_URL` (OpenAI-compatible; empty = OpenAI). Compose defaults it to OpenCode Go, `https://opencode.ai/inference/go/openai/v1/embeddings`, which serves the same `text-embedding-3-small` (1536 dimensions) at list price ($0.02 per 1M tokens, no Go discount, per opencode.ai/docs/console/go). The Academy field asks for an OpenCode Go key.
+- Checks: vitest for src/lib/ai and src/app/api/ai (28 files / 182 tests, including the new URL test), tsc and eslint clean. The endpoint answers 401 without a key. Not checked: a real Go key, and that Go returns 1536-dimension vectors.
+- Not deployed: Docker was not running when this was committed, and starting it would restart WAHA. Rebuild `wacrm` once Docker is back up.
+
