@@ -2,23 +2,23 @@
 
 import { useFormatter, useTranslations } from 'next-intl'
 
-import { formatCurrency } from '@/lib/currency'
 import {
   compare,
   ratio,
   seriesValues,
   type DashboardOverview,
 } from '@/lib/dashboard/overview'
+import type { TrialStats } from '@/lib/dashboard/trials'
 import { KpiTile, KpiTileSkeleton, TargetBar } from './kpi-tile'
 import { Sparkline } from './sparkline'
 import { useFormatDuration } from './use-format-duration'
 
 export function KpiRow({
   data,
-  currency,
+  trials,
 }: {
   data: DashboardOverview | null
-  currency: string
+  trials: TrialStats | null
 }) {
   const t = useTranslations('Dashboard.overview.kpi')
   const format = useFormatter()
@@ -36,8 +36,7 @@ export function KpiRow({
 
   const { kpis, replies, volume } = data
   const comparisonLabel = t(`vsPrevious.${data.days}`)
-  const readRate = ratio(kpis.broadcastRead, kpis.broadcastDelivered)
-  const readRatePrevious = ratio(kpis.broadcastReadPrevious, kpis.broadcastDeliveredPrevious)
+  const noShowRate = trials ? ratio(trials.noShow, trials.finished) : null
   const percent = (v: number) => format.number(v, { style: 'percent', maximumFractionDigits: 0 })
 
   return (
@@ -67,28 +66,24 @@ export function KpiRow({
         footer={<Sparkline values={seriesValues(volume.series, 'resolved')} />}
       />
       <KpiTile
-        title={t('dealsWon')}
-        info={t('dealsWonInfo')}
-        value={format.number(kpis.dealsWon)}
-        unit={formatCurrency(kpis.dealsWonValue, currency)}
-        change={compare(kpis.dealsWon, kpis.dealsWonPrevious)}
+        title={t('trialsBooked')}
+        info={t('trialsBookedInfo')}
+        value={trials ? format.number(trials.booked) : t('none')}
+        change={compare(trials?.booked ?? null, trials?.bookedPrevious ?? null)}
         comparisonLabel={comparisonLabel}
-        footer={<Sparkline values={seriesValues(volume.series, 'dealsWon')} />}
+        footer={null}
       />
       <KpiTile
-        title={t('readRate')}
-        info={t('readRateInfo')}
-        value={readRate == null ? t('none') : percent(readRate)}
-        change={compare(readRate, readRatePrevious)}
+        title={t('noShowRate')}
+        info={t('noShowRateInfo')}
+        value={noShowRate == null ? t('none') : percent(noShowRate)}
+        change={compare(null, null)}
         comparisonLabel={comparisonLabel}
         footer={
           <p className="pt-3 text-xs text-muted-foreground tabular-nums">
-            {kpis.broadcastDelivered
-              ? t('readOfDelivered', {
-                  read: format.number(kpis.broadcastRead),
-                  delivered: format.number(kpis.broadcastDelivered),
-                })
-              : t('noBroadcasts')}
+            {trials?.finished
+              ? t('noShowOfFinished', { noShow: format.number(trials.noShow), finished: format.number(trials.finished) })
+              : t('noFinishedTrials')}
           </p>
         }
       />

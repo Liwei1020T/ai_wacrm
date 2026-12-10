@@ -10,6 +10,7 @@ import { sendMetaAiReply } from '../whatsapp/meta-ai-send.ts'
 import { sendMetaCoachNotice } from '../whatsapp/meta-coach-send.ts'
 import { createWahaTextSender } from '../whatsapp/waha-send.ts'
 import { createHermesReply } from './hermes-reply.ts'
+import { DEFAULT_REMINDERS } from './confirmation-template.ts'
 
 async function main() {
   if (process.env.ARTSPORT_WORKER_ENABLED !== 'true') {
@@ -81,6 +82,12 @@ async function main() {
     poll(() => processNextConversation(db, reply, search), 'Conversation worker'),
     poll(() => answerNextTestQuestion(db, reply, search), 'Test question worker', 2_000),
     poll(generateSessions, 'Session generator', 3_600_000),
+    // Queues day-before trial reminders into the reply outbox; the dispatch worker sends them.
+    poll(async () => {
+      const queued = await db.rpc('queue_trial_reminders', { p_defaults: DEFAULT_REMINDERS })
+      if (queued.error) throw queued.error
+      return 'idle'
+    }, 'Trial reminders', 300_000),
     WACRM_INTERNAL_URL && AUTOMATION_CRON_SECRET && poll(replayWebhooks, 'Webhook replay', 15_000),
     waha && poll(() => dispatchNextAiReply(db, (message, signal, stillWanted) =>
       message.provider === 'META'

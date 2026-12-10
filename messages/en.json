@@ -141,7 +141,8 @@
         "newContact": "New contact",
         "newDeal": "New deal",
         "newBroadcast": "New broadcast",
-        "newAutomation": "New automation"
+        "newAutomation": "New automation",
+        "newTrial": "New trial"
       },
       "health": {
         "title": "WhatsApp number health",
@@ -154,7 +155,8 @@
         "perDay": "{count}/day",
         "unlimited": "No daily limit",
         "disconnected": "WhatsApp not connected",
-        "unavailable": "Couldn't check your number"
+        "unavailable": "Couldn't check your number",
+        "wahaConnected": "Connected (WAHA)"
       },
       "attention": {
         "waiting": "Waiting for a reply",
@@ -202,7 +204,13 @@
         "worse": "Worse than before",
         "unchanged": "Unchanged",
         "target": "Target {minutes} min",
-        "targetMax": "{minutes} min"
+        "targetMax": "{minutes} min",
+        "trialsBooked": "Trials booked",
+        "trialsBookedInfo": "Trial classes booked in this period, by the AI or an admin.",
+        "noShowRate": "No-show rate",
+        "noShowRateInfo": "Share of trials in this period that were marked no-show, out of those marked attended or no-show.",
+        "noShowOfFinished": "{noShow} of {finished} trials with a result",
+        "noFinishedTrials": "No trial results in this period"
       },
       "volume": {
         "title": "Message volume",
@@ -321,7 +329,7 @@
           }
         },
         "previewTitle": "Your numbers will show up here",
-        "previewHint": "Once customers start messaging you, this page shows who is waiting, how fast your team replies, and how your deals and campaigns are doing.",
+        "previewHint": "Once customers start messaging you, this page shows who is waiting, how fast your team replies, and how trial bookings are going.",
         "previewAction": "Open inbox"
       },
       "duration": {
@@ -331,6 +339,15 @@
         "hoursOnly": "{value} h",
         "days": "{value} d {remainder} h",
         "daysOnly": "{value} d"
+      },
+      "trials": {
+        "title": "Upcoming trials",
+        "description": "Next 7 days, Kuala Lumpur time",
+        "link": "Trials",
+        "empty": "No trials in the next 7 days",
+        "emptyHint": "New bookings from WhatsApp appear here.",
+        "needCoach": "{count, plural, =1 {1 trial needs a coach} other {# trials need a coach}}",
+        "more": "{count, plural, =1 {1 more} other {# more}} on the Trials page"
       }
     }
   },

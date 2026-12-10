@@ -87,10 +87,10 @@ Jumpa nanti! Beritahu kami jika perlu menukar tarikh.`,
 }
 
 /** Returns an error message, or null when the template is usable. */
-export function templateError(template: string): string | null {
+export function templateError(template: string, fields: readonly string[] = PLACEHOLDERS): string | null {
   if (!template.trim()) return 'Template is empty'
   if (template.length > MAX_TEMPLATE_LENGTH) return `Template is longer than ${MAX_TEMPLATE_LENGTH} characters`
-  const unknown = [...template.matchAll(/\{([^{}\s]*)\}/g)].map(m => m[1]).filter(k => !(PLACEHOLDERS as readonly string[]).includes(k))
+  const unknown = [...template.matchAll(/\{([^{}\s]*)\}/g)].map(m => m[1]).filter(k => !fields.includes(k))
   return unknown.length ? `Unknown field {${unknown[0]}}` : null
 }
 
@@ -100,4 +100,32 @@ export function renderTemplate(template: string, values: Partial<Record<(typeof 
     .filter(line => [...line.matchAll(/\{([a-z_]+)\}/g)].every(m => values[m[1] as keyof typeof values]))
     .map(line => line.replace(/\{([a-z_]+)\}/g, (_, k: string) => values[k as keyof typeof values] ?? ''))
     .join('\n').replace(/\n{3,}/g, '\n\n').trim()
+}
+
+// Day-before reminder (migration 103). The database fills the fields, so every field is always present:
+// {name} is the parent, or the student when the student is an adult.
+export const REMINDER_PLACEHOLDERS = ['name', 'student', 'date', 'time', 'venue', 'class'] as const
+
+export const DEFAULT_REMINDERS: Record<TemplateLanguage, string> = {
+  en: `Hi {name}! A friendly reminder: the free trial class for {student} is tomorrow 🏸
+📅 {date}
+⏰ {time}
+📍 {venue}
+📚 {class}
+
+Please wear sports attire and covered sports shoes, and bring enough water and a racket if you have one. Need to change or cancel? Just reply here. See you tomorrow!`,
+  zh: `您好 {name}！温馨提醒：{student} 的免费试课就在明天 🏸
+📅 {date}
+⏰ {time}
+📍 {venue}
+📚 {class}
+
+请穿运动服和包头运动鞋，带足饮用水；有球拍的话请带来。需要更改或取消，直接回复这里即可。明天见！`,
+  ms: `Hai {name}! Peringatan: kelas percubaan percuma untuk {student} adalah esok 🏸
+📅 {date}
+⏰ {time}
+📍 {venue}
+📚 {class}
+
+Sila pakai pakaian sukan dan kasut sukan bertutup, bawa air minuman yang cukup dan raket jika ada. Perlu tukar atau batal? Balas sahaja di sini. Jumpa esok!`,
 }

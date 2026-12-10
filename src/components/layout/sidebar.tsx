@@ -14,22 +14,18 @@ import {
   CalendarCheck,
   Crown,
   GraduationCap,
-  GitBranch,
   LayoutDashboard,
   LogOut,
   MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
-  Radio,
   Settings,
   Shield,
   User,
   UserCog,
   Users,
   UsersRound,
-  Workflow,
   X,
-  Zap,
 } from "lucide-react";
 import type { AccountRole } from "@/lib/auth/roles";
 
@@ -89,17 +85,14 @@ interface NavItem {
   icon: typeof LayoutDashboard;
 }
 
+// Pipelines, Broadcasts, Automations and Flows are hidden: their sends are off (SPEC §1.2, upstream-senders.ts).
 const navItems: NavItem[] = [
   { href: "/dashboard", labelKey: "dashboard", icon: LayoutDashboard },
   { href: "/inbox", labelKey: "inbox", icon: MessageSquare },
   { href: "/notifications", labelKey: "notifications", icon: Bell },
   { href: "/contacts", labelKey: "contacts", icon: Users },
-  { href: "/pipelines", labelKey: "pipelines", icon: GitBranch },
   { href: "/trials", labelKey: "trials", icon: CalendarCheck },
   { href: "/academy", labelKey: "academy", icon: GraduationCap },
-  { href: "/broadcasts", labelKey: "broadcasts", icon: Radio },
-  { href: "/automations", labelKey: "automations", icon: Zap },
-  { href: "/flows", labelKey: "flows", icon: Workflow },
   { href: "/agents", labelKey: "aiAgents", icon: Bot },
 ];
 

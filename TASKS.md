@@ -71,3 +71,11 @@ The user authorized local Phase 1 work while Phase 0 external acceptance is pend
 - [ ] First live customer exchange verified end to end (paused by the owner).
 - [x] Academy pages checked with the imported Notion data.
 
+
+## Owner requests (10 December 2026)
+
+- [x] Hide Pipelines, Broadcasts, Automations and Flows from the sidebar; dashboard "New" menu offers contact and trial.
+- [x] Dashboard shows trial data: trials booked, no-show rate, upcoming trials (7 days), trials needing a coach.
+- [x] Day-before trial reminder to the parent from 10:00 Kuala Lumpur time (migration 102, worker poll every 5 min).
+- [x] Old `art-sport-wacrm` folder moved to the volume Trash.
+- [ ] Write each booked trial into Notion: deferred by the owner (2026-12-10); needs a Notion integration token with edit access and the target database link.

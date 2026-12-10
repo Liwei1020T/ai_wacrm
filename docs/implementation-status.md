@@ -304,3 +304,15 @@ Owner decisions: a class with no age range takes any age; a clearly adult studen
 - Browser: the settings section lists 32 OpenCode Go models. With OpenCode Go / `deepseek-v4.1-flash` and no key, Hermes refused ("No usable credentials found for provider 'opencode-go'") and the test question FAILED, as designed. With DeepSeek / `deepseek-flash` chosen per request, a Chinese trial question was answered DONE. An unknown provider is refused (400). The setting was put back to Default and the test questions removed.
 - Not checked: a real OpenCode Go key (none provided), for replies or embeddings.
 
+
+## Trial reminders and trial dashboard (2026-12-10)
+
+- Owner request lifts SPEC Q17 for day-before reminders only. Migration 102: `queue_trial_reminders()` queues one `TRIAL_REMINDER` per confirmed trial tomorrow (booked before today) into the AI reply outbox from 10:00 Kuala Lumpur time, in the customer's memory language (en/zh/ms). The outbox gives routing, Inbox persistence, skip on admin takeover and an action item on failure. A chat an admin owns, or a student without a conversation, raises `TRIAL_REMINDER_MANUAL`. The worker polls every 5 minutes. Reminder text is fixed in SQL (not yet editable in Academy). On Meta, a free-text reminder outside the 24-hour window will fail and raise an action item; WAHA has no window.
+- Sidebar hides Pipelines, Broadcasts, Automations and Flows; dashboard KPIs show trials booked and no-show rate, and a card lists upcoming trials and trials needing a coach (`src/lib/dashboard/trials.ts`).
+- Gates: `scripts/verify-clean-migrations.sh` passed incl. new `supabase/ci/verify-trial-reminders.sql`; `npx tsc --noEmit` passed; `npx vitest run` 183 files, 1,846 tests passed; `npx eslint src` exit 0. Migration applied to the local stack; app and worker rebuilt, worker healthy; dashboard checked in the browser (setup state, empty trial list, New menu). Not checked: the KPI row with real conversations, a live reminder send.
+
+## WAHA status, setup checklist, editable reminder, reminder status (2026-12-10)
+
+- `/api/whatsapp/health` falls back to the account's customer WAHA session when Meta is not set up (`WORKING` → connected); the dashboard chip shows "Connected (WAHA)" and links to Academy → Connections. The setup checklist drops the Meta template step and counts a working WAHA session as connected.
+- Migration 103: `business_settings.trial_reminder_template` (per language); `queue_trial_reminders(p_defaults, p_now)` takes the defaults from `DEFAULT_REMINDERS` in `confirmation-template.ts`; `trial_reminder_statuses()` feeds a reminder badge on the Trials page. Academy → Settings has a "Day-before reminder" editor with fields `{name} {student} {date} {time} {venue} {class}`.
+- Gates: `scripts/verify-clean-migrations.sh` passed (reminder fixture extended: saved template, statuses, account scoping); `npx tsc --noEmit` passed; `npx vitest run` 183 files, 1,846 tests passed; `npx eslint src` exit 0. Migration applied locally; app and worker rebuilt, worker healthy; browser: health API returns WAHA connected, reminder editor and Trials page render, no console errors.

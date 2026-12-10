@@ -6,7 +6,9 @@ import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
 import { ActionButton, usePending } from './action-button'
 import { api, FIELD_CLASS, malaysiaTime } from './api'
-import { DEFAULT_TEMPLATES, MAX_TEMPLATE_LENGTH, PLACEHOLDERS, templateError, type TemplateLanguage } from '@/lib/ai/confirmation-template'
+import {
+  DEFAULT_REMINDERS, DEFAULT_TEMPLATES, MAX_TEMPLATE_LENGTH, PLACEHOLDERS, REMINDER_PLACEHOLDERS, templateError, type TemplateLanguage,
+} from '@/lib/ai/confirmation-template'
 
 const muted = 'text-sm text-muted-foreground'
 const card = 'rounded-lg border border-border p-4'
@@ -123,6 +125,7 @@ interface Settings {
   new_conversation_mode: string; daily_ai_turn_limit: number; coach_template_name: string | null; coach_template_language: string; coach_group_chat_id: string | null
   agent_provider: string | null; agent_model: string | null
   trial_confirmation_template: Record<TemplateLanguage, string>
+  trial_reminder_template: Record<TemplateLanguage, string>
 }
 const TEMPLATE_LANGUAGES: [TemplateLanguage, string][] = [['en', 'English'], ['zh', '中文'], ['ms', 'Bahasa Melayu']]
 
@@ -132,12 +135,8 @@ export function SettingsPanel() {
   useEffect(() => { void api<{ settings: Settings }>('/api/academy/settings').then(d => d && setForm(d.settings)) }, [])
   const [models, setModels] = useState<string[]>([])
   useEffect(() => { void api<{ models: string[] }>('/api/academy/models').then(d => d && setModels(d.models)) }, [])
-  const [language, setLanguage] = useState<TemplateLanguage>('en')
   if (!form) return <p role="status" className={muted}>Loading…</p>
   const save = () => runSave(async () => { if (await api('/api/academy/settings', 'PUT', form)) toast.success('Saved') })
-  const template = form.trial_confirmation_template[language]
-  const setTemplate = (text: string) => setForm({ ...form, trial_confirmation_template: { ...form.trial_confirmation_template, [language]: text } })
-  const problem = templateError(template)
   return (
     <div className="space-y-4">
     <form className={`${card} max-w-md space-y-3`} onSubmit={e => { e.preventDefault(); void save() }}>
@@ -179,10 +178,32 @@ export function SettingsPanel() {
       </label>
       <ActionButton type="submit" pending={saving}>Save</ActionButton>
     </form>
-    <form className={`${card} max-w-2xl space-y-3`} aria-labelledby="trial-template-title"
-      onSubmit={e => { e.preventDefault(); if (!problem) void save() }}>
+    <TemplateEditor id="trial-template" title="Trial confirmation message" fields={PLACEHOLDERS}
+      intro="Sent to the parent once a trial is confirmed. Fields in braces are filled in for each booking; a line whose field is empty is left out."
+      value={form.trial_confirmation_template} defaults={DEFAULT_TEMPLATES} saving={saving} onSave={save}
+      onChange={value => setForm({ ...form, trial_confirmation_template: value })} />
+    <TemplateEditor id="reminder-template" title="Day-before reminder" fields={REMINDER_PLACEHOLDERS}
+      intro="Sent from 10:00 the day before each trial, in the parent's language, unless an admin has taken over the chat. {name} is the parent, or the student when the student is an adult."
+      value={form.trial_reminder_template} defaults={DEFAULT_REMINDERS} saving={saving} onSave={save}
+      onChange={value => setForm({ ...form, trial_reminder_template: value })} />
+    </div>
+  )
+}
+
+function TemplateEditor({ id, title, intro, fields, value, defaults, saving, onSave, onChange }: {
+  id: string; title: string; intro: string; fields: readonly string[]
+  value: Record<TemplateLanguage, string>; defaults: Record<TemplateLanguage, string>
+  saving: boolean; onSave: () => void; onChange: (value: Record<TemplateLanguage, string>) => void
+}) {
+  const [language, setLanguage] = useState<TemplateLanguage>('en')
+  const template = value[language]
+  const setTemplate = (text: string) => onChange({ ...value, [language]: text })
+  const problem = templateError(template, fields)
+  return (
+    <form className={`${card} max-w-2xl space-y-3`} aria-labelledby={`${id}-title`}
+      onSubmit={e => { e.preventDefault(); if (!problem) onSave() }}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id="trial-template-title" className="text-sm font-medium">Trial confirmation message</h3>
+        <h3 id={`${id}-title`} className="text-sm font-medium">{title}</h3>
         <div role="tablist" aria-label="Message language" className="flex gap-1">
           {TEMPLATE_LANGUAGES.map(([code, name]) => (
             <Button key={code} type="button" role="tab" aria-selected={language === code} size="sm"
@@ -190,23 +211,19 @@ export function SettingsPanel() {
           ))}
         </div>
       </div>
-      <p className={muted}>
-        Sent to the parent once a trial is confirmed. Fields in braces are filled in for each booking; a line whose field
-        is empty is left out. Fields: {PLACEHOLDERS.map(p => `{${p}}`).join(' ')}
-      </p>
-      <textarea aria-label={`Trial confirmation message, ${TEMPLATE_LANGUAGES.find(([c]) => c === language)?.[1]}`}
-        aria-invalid={Boolean(problem)} aria-describedby="trial-template-status"
-        className={`${FIELD_CLASS} min-h-96 font-mono text-[13px] leading-relaxed`} maxLength={MAX_TEMPLATE_LENGTH}
+      <p className={muted}>{intro} Fields: {fields.map(f => `{${f}}`).join(' ')}</p>
+      <textarea aria-label={`${title}, ${TEMPLATE_LANGUAGES.find(([c]) => c === language)?.[1]}`}
+        aria-invalid={Boolean(problem)} aria-describedby={`${id}-status`}
+        className={`${FIELD_CLASS} ${id === 'trial-template' ? 'min-h-96' : 'min-h-56'} font-mono text-[13px] leading-relaxed`} maxLength={MAX_TEMPLATE_LENGTH}
         value={template} onChange={e => setTemplate(e.target.value)} />
-      <p id="trial-template-status" className={problem ? 'text-sm text-destructive' : muted} aria-live="polite">
+      <p id={`${id}-status`} className={problem ? 'text-sm text-destructive' : muted} aria-live="polite">
         {problem ?? `${template.length} / ${MAX_TEMPLATE_LENGTH}`}
       </p>
       <div className="flex gap-2">
         <ActionButton type="submit" pending={saving} disabled={Boolean(problem)}>Save</ActionButton>
-        <Button type="button" variant="ghost" disabled={template === DEFAULT_TEMPLATES[language]}
-          onClick={() => setTemplate(DEFAULT_TEMPLATES[language])}>Restore default</Button>
+        <Button type="button" variant="ghost" disabled={template === defaults[language]}
+          onClick={() => setTemplate(defaults[language])}>Restore default</Button>
       </div>
     </form>
-    </div>
   )
 }

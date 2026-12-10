@@ -13,6 +13,8 @@ import { api, FIELD_CLASS, malaysiaTime } from './api'
 interface Session { id: string; start_at: string; status: string; trial_available: boolean }
 interface Booking {
   id: string; reference: string; status: string; revision: number; source: string; session_id: string
+  /** Day-before reminder: QUEUED, SENT, FAILED, SKIPPED or MANUAL; null until the day before. */
+  reminder: string | null
   students: { name: string; age: number; parent_name: string | null; contact_phone: string } | null
   class_sessions: { start_at: string; venues: { name: string } | null; class_types: { name: string } | null } | null
 }
@@ -27,8 +29,11 @@ const TONE: Record<string, string> = {
   CONFIRMED: 'border-primary/40 bg-primary-soft text-foreground',
   SENT: 'border-primary/40 bg-primary-soft text-foreground',
   CANCELLED: 'text-muted-foreground', SKIPPED: 'text-muted-foreground',
-  NO_SHOW: 'border-destructive/50 text-destructive', FAILED: 'border-destructive/50 text-destructive',
+  NO_SHOW: 'border-destructive/50 text-destructive', MANUAL: 'border-destructive/50 text-destructive', FAILED: 'border-destructive/50 text-destructive',
   UNKNOWN: 'border-destructive/50 text-destructive',
+}
+const REMINDER_LABEL: Record<string, string> = {
+  QUEUED: 'reminder queued', SENT: 'reminded', FAILED: 'reminder failed', SKIPPED: 'reminder skipped', MANUAL: 'remind by hand',
 }
 const Status = ({ value }: { value: string }) =>
   <Badge variant="outline" className={TONE[value]}>{value.replace('_', ' ').toLowerCase()}</Badge>
@@ -148,7 +153,16 @@ export function TrialsView() {
                     <TableCell>{b.students?.parent_name} {b.students?.contact_phone}</TableCell>
                     <TableCell>{b.class_sessions?.class_types?.name} · {b.class_sessions?.venues?.name}</TableCell>
                     <TableCell className="whitespace-nowrap">{b.class_sessions && malaysiaTime(b.class_sessions.start_at)}</TableCell>
-                    <TableCell><Status value={b.status} /></TableCell>
+                    <TableCell>
+                      <span className="flex flex-wrap gap-1">
+                        <Status value={b.status} />
+                        {b.reminder && b.status === 'CONFIRMED' && (
+                          <Badge variant="outline" className={TONE[b.reminder]} title="Day-before reminder">
+                            {REMINDER_LABEL[b.reminder] ?? b.reminder.toLowerCase()}
+                          </Badge>
+                        )}
+                      </span>
+                    </TableCell>
                     <TableCell className="text-right">
                       {canEdit && b.status === 'CONFIRMED' && (
                         <Button size="sm" variant="ghost" onClick={() => setChange({ booking: b, action: 'CANCEL', sessionId: '', reason: '' })}>Update</Button>

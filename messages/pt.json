@@ -141,7 +141,8 @@
         "newContact": "Novo contato",
         "newDeal": "Novo negócio",
         "newBroadcast": "Novo disparo",
-        "newAutomation": "Nova automação"
+        "newAutomation": "Nova automação",
+        "newTrial": "Nova aula experimental"
       },
       "health": {
         "title": "Saúde do número do WhatsApp",
@@ -154,7 +155,8 @@
         "perDay": "{count}/dia",
         "unlimited": "Sem limite diário",
         "disconnected": "WhatsApp não conectado",
-        "unavailable": "Não foi possível verificar seu número"
+        "unavailable": "Não foi possível verificar seu número",
+        "wahaConnected": "Conectado (WAHA)"
       },
       "attention": {
         "waiting": "Aguardando resposta",
@@ -202,7 +204,13 @@
         "worse": "Pior que antes",
         "unchanged": "Sem alteração",
         "target": "Meta {minutes} min",
-        "targetMax": "{minutes} min"
+        "targetMax": "{minutes} min",
+        "trialsBooked": "Aulas experimentais marcadas",
+        "trialsBookedInfo": "Aulas experimentais marcadas neste período, pela IA ou por um administrador.",
+        "noShowRate": "Taxa de falta",
+        "noShowRateInfo": "Parte das aulas experimentais do período marcadas como falta, entre as marcadas como presença ou falta.",
+        "noShowOfFinished": "{noShow} de {finished} aulas com resultado",
+        "noFinishedTrials": "Sem resultados de aulas experimentais neste período"
       },
       "volume": {
         "title": "Volume de mensagens",
@@ -321,7 +329,7 @@
           }
         },
         "previewTitle": "Seus números vão aparecer aqui",
-        "previewHint": "Quando os clientes começarem a escrever, esta página mostra quem está esperando, a rapidez das respostas da equipe e como estão seus negócios e campanhas.",
+        "previewHint": "Quando os clientes começarem a enviar mensagens, esta página mostra quem está à espera, a rapidez das respostas da equipa e como vão as marcações de aulas experimentais.",
         "previewAction": "Abrir caixa de entrada"
       },
       "duration": {
@@ -331,6 +339,15 @@
         "hoursOnly": "{value} h",
         "days": "{value} d {remainder} h",
         "daysOnly": "{value} d"
+      },
+      "trials": {
+        "title": "Próximas aulas experimentais",
+        "description": "Próximos 7 dias, hora de Kuala Lumpur",
+        "link": "Aulas experimentais",
+        "empty": "Nenhuma aula experimental nos próximos 7 dias",
+        "emptyHint": "Novas marcações do WhatsApp aparecem aqui.",
+        "needCoach": "{count, plural, =1 {1 aula precisa de treinador} other {# aulas precisam de treinador}}",
+        "more": "{count, plural, =1 {Mais 1} other {Mais #}} na página de aulas experimentais"
       }
     }
   },

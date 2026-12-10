@@ -1,0 +1,70 @@
+'use client'
+
+import Link from 'next/link'
+import { AlertTriangle, CalendarCheck } from 'lucide-react'
+import { useLocale, useTranslations } from 'next-intl'
+
+import { buttonVariants } from '@/components/ui/button'
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import type { TrialStats } from '@/lib/dashboard/trials'
+import { EmptyState } from './empty-state'
+import { Skeleton } from './skeleton'
+
+export function TrialsCard({ stats }: { stats: TrialStats | null }) {
+  const t = useTranslations('Dashboard.overview.trials')
+  const locale = useLocale()
+  const when = new Intl.DateTimeFormat(locale, {
+    weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kuala_Lumpur',
+  })
+
+  return (
+    <Card className="h-full">
+      <CardHeader>
+        <CardTitle>{t('title')}</CardTitle>
+        <CardDescription>{t('description')}</CardDescription>
+        <CardAction>
+          <Link href="/trials" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
+            {t('link')}
+          </Link>
+        </CardAction>
+      </CardHeader>
+      <CardContent className="flex flex-1 flex-col gap-3">
+        {!stats ? (
+          <Skeleton className="h-44 w-full" />
+        ) : (
+          <>
+            {stats.needCoach > 0 && (
+              <Link href="/trials" className="flex items-center gap-2 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                <AlertTriangle className="size-4 shrink-0" aria-hidden />
+                {t('needCoach', { count: stats.needCoach })}
+              </Link>
+            )}
+            {stats.upcoming.length === 0 ? (
+              <EmptyState icon={CalendarCheck} title={t('empty')} hint={t('emptyHint')} className="flex-1" />
+            ) : (
+              <ul className="divide-y divide-border text-sm">
+                {stats.upcoming.slice(0, 8).map((trial) => (
+                  <li key={trial.id} className="grid grid-cols-[8.5rem_minmax(0,1fr)] gap-3 py-2">
+                    <span className="tabular-nums text-muted-foreground">{when.format(new Date(trial.startAt))}</span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-foreground">
+                        {trial.student}
+                        {trial.age != null && <span className="text-muted-foreground"> · {trial.age}</span>}
+                      </span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {[trial.className, trial.venue].filter(Boolean).join(' · ')}
+                      </span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {stats.upcoming.length > 8 && (
+              <p className="text-xs text-muted-foreground">{t('more', { count: stats.upcoming.length - 8 })}</p>
+            )}
+          </>
+        )}
+      </CardContent>
+    </Card>
+  )
+}

@@ -6,7 +6,7 @@ import { supabaseAdmin } from '@/lib/flows/admin-client'
 
 export async function GET(request: Request) {
   try {
-    const { supabase } = await getCurrentAccount()
+    const { supabase, accountId } = await getCurrentAccount()
     const page = Math.max(0, Number(new URL(request.url).searchParams.get('page')) || 0)
     const [bookings, actions, notifications] = await Promise.all([
       supabase.from('trial_bookings')
@@ -19,8 +19,15 @@ export async function GET(request: Request) {
     ])
     const failed = bookings.error ?? actions.error ?? notifications.error
     if (failed) return databaseError(failed)
+    // Reminder state lives in app_private; the RPC is scoped to this account.
+    const reminders = await supabaseAdmin().rpc('trial_reminder_statuses', {
+      p_account_id: accountId, p_booking_ids: (bookings.data ?? []).map(b => b.id),
+    })
+    if (reminders.error) return databaseError(reminders.error)
+    const reminderOf = new Map((reminders.data as { booking_id: string; status: string }[]).map(r => [r.booking_id, r.status]))
     return NextResponse.json({
-      bookings: bookings.data, total: bookings.count, actions: actions.data, notifications: notifications.data,
+      bookings: (bookings.data ?? []).map(b => ({ ...b, reminder: reminderOf.get(b.id) ?? null })),
+      total: bookings.count, actions: actions.data, notifications: notifications.data,
     })
   } catch (error) {
     return toErrorResponse(error)

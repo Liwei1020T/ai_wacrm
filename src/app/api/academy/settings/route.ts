@@ -2,10 +2,25 @@ import { NextResponse } from 'next/server'
 import { databaseError, requireAdminWrite } from '@/lib/academy/http'
 import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account'
 import { supabaseAdmin } from '@/lib/flows/admin-client'
-import { DEFAULT_TEMPLATES, templateError, type TemplateLanguage } from '@/lib/ai/confirmation-template'
+import {
+  DEFAULT_REMINDERS, DEFAULT_TEMPLATES, REMINDER_PLACEHOLDERS, templateError, type TemplateLanguage,
+} from '@/lib/ai/confirmation-template'
 
 const DEFAULTS = { new_conversation_mode: 'HUMAN', daily_ai_turn_limit: 200, coach_template_name: null, coach_template_language: 'en_US', coach_group_chat_id: null, agent_provider: null, agent_model: null }
 const LANGUAGES: TemplateLanguage[] = ['en', 'zh', 'ms']
+
+/** The templates to store, or an error message. Unchanged defaults stay unsaved, so later improvements reach this account. */
+function savedTemplates(input: unknown, defaults: Record<TemplateLanguage, string>, fields?: readonly string[]) {
+  const templates: Partial<Record<TemplateLanguage, string>> = {}
+  for (const l of LANGUAGES) {
+    const text = (input as Record<string, unknown> | undefined)?.[l]
+    if (text === undefined || text === null) continue
+    const problem = typeof text === 'string' ? templateError(text, fields) : 'Template must be text'
+    if (problem) return `${l}: ${problem}`
+    if (text !== defaults[l]) templates[l] = text as string
+  }
+  return templates
+}
 
 export async function GET() {
   try {
@@ -14,9 +29,12 @@ export async function GET() {
     if (error) return databaseError(error)
     const settings = data ?? DEFAULTS
     // The form shows the text that is actually sent: the saved template, else the built-in one.
-    const saved = (data?.trial_confirmation_template ?? {}) as Partial<Record<TemplateLanguage, string>>
-    const trial_confirmation_template = Object.fromEntries(LANGUAGES.map(l => [l, saved[l] || DEFAULT_TEMPLATES[l]]))
-    return NextResponse.json({ settings: { ...settings, trial_confirmation_template } })
+    const shown = (saved: unknown, defaults: Record<TemplateLanguage, string>) =>
+      Object.fromEntries(LANGUAGES.map(l => [l, (saved as Partial<Record<TemplateLanguage, string>> | undefined)?.[l] || defaults[l]]))
+    return NextResponse.json({ settings: { ...settings,
+      trial_confirmation_template: shown(data?.trial_confirmation_template, DEFAULT_TEMPLATES),
+      trial_reminder_template: shown(data?.trial_reminder_template, DEFAULT_REMINDERS),
+    } })
   } catch (error) {
     return toErrorResponse(error)
   }
@@ -40,18 +58,13 @@ export async function PUT(request: Request) {
       || (template && !/^[a-z0-9_]{1,512}$/.test(template)) || (group && !/^\d+(-\d+)?@g\.us$/.test(group)) || !/^[a-z]{2}(_[A-Z]{2})?$/.test(language)) {
       return NextResponse.json({ error: 'Invalid settings' }, { status: 400 })
     }
-    const templates: Partial<Record<TemplateLanguage, string>> = {}
-    for (const l of LANGUAGES) {
-      const text = body?.trial_confirmation_template?.[l]
-      if (text === undefined || text === null) continue
-      const problem = typeof text === 'string' ? templateError(text) : 'Template must be text'
-      if (problem) return NextResponse.json({ error: `${l}: ${problem}` }, { status: 400 })
-      // Unchanged defaults stay unsaved, so later improvements to the default still reach this account.
-      if (text !== DEFAULT_TEMPLATES[l]) templates[l] = text
-    }
+    const templates = savedTemplates(body?.trial_confirmation_template, DEFAULT_TEMPLATES)
+    const reminders = savedTemplates(body?.trial_reminder_template, DEFAULT_REMINDERS, REMINDER_PLACEHOLDERS)
+    const problem = typeof templates === 'string' ? templates : typeof reminders === 'string' ? reminders : null
+    if (problem) return NextResponse.json({ error: problem }, { status: 400 })
     const { error } = await supabaseAdmin().from('business_settings').upsert({
       account_id: accountId, new_conversation_mode: body.new_conversation_mode, daily_ai_turn_limit: limit,
-      coach_template_name: template || null, coach_template_language: language, coach_group_chat_id: group || null, trial_confirmation_template: templates,
+      coach_template_name: template || null, coach_template_language: language, coach_group_chat_id: group || null, trial_confirmation_template: templates, trial_reminder_template: reminders,
       agent_provider: provider || null, agent_model: model || null,
     })
     return error ? databaseError(error) : NextResponse.json({ ok: true })

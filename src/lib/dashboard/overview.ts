@@ -281,9 +281,9 @@ export interface SetupStep {
 
 export function setupSteps(setup: OverviewSetup): SetupStep[] {
   return [
-    { id: 'whatsapp', done: setup.whatsappConnected, href: '/settings?tab=whatsapp' },
+    // Art Sport connects WhatsApp through Academy → Connections (WAHA) and sends no Meta templates.
+    { id: 'whatsapp', done: setup.whatsappConnected, href: '/academy?tab=connections' },
     { id: 'contacts', done: setup.hasContacts, href: '/contacts' },
-    { id: 'template', done: setup.hasApprovedTemplate, href: '/settings?tab=templates' },
     { id: 'teammate', done: setup.memberCount > 1, href: '/settings?tab=members' },
   ]
 }

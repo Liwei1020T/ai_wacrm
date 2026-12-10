@@ -5,8 +5,8 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 
 import { createClient } from '@/lib/supabase/client'
-import { useAuth } from '@/hooks/use-auth'
 import { useRealtime } from '@/hooks/use-realtime'
+import { useTableRefresh } from '@/hooks/use-table-refresh'
 import { Button } from '@/components/ui/button'
 import { loadActivity } from '@/lib/dashboard/queries'
 import type { ActivityItem } from '@/lib/dashboard/types'
@@ -19,20 +19,21 @@ import {
   type OverviewRange,
 } from '@/lib/dashboard/overview'
 import { derivePresence } from '@/lib/presence'
+import { loadTrialStats, type TrialStats } from '@/lib/dashboard/trials'
 
 import { ActivityFeed } from '@/components/dashboard/activity-feed'
 import { AttentionRow } from '@/components/dashboard/attention-row'
-import { CampaignsCard } from '@/components/dashboard/campaigns-card'
 import { KpiRow } from '@/components/dashboard/kpi-row'
 import { MessageVolumeCard } from '@/components/dashboard/message-volume-card'
 import { OverviewHeader } from '@/components/dashboard/overview-header'
-import { PipelineCard } from '@/components/dashboard/pipeline-card'
 import { ReplyQueueCard } from '@/components/dashboard/reply-queue-card'
 import { SetupChecklist } from '@/components/dashboard/setup-checklist'
 import { TeamCard } from '@/components/dashboard/team-card'
+import { TrialsCard } from '@/components/dashboard/trials-card'
 
 const POLL_MS = 60_000
 const REALTIME_DEBOUNCE_MS = 2_000
+const TRIAL_TABLES = ['trial_bookings', 'action_items'] as const
 
 export default function DashboardPage() {
   return (
@@ -47,9 +48,9 @@ function DashboardPageInner() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const range = parseOverviewRange(searchParams.get('range'))
-  const { defaultCurrency } = useAuth()
 
   const [overview, setOverview] = useState<DashboardOverview | null>(null)
+  const [trials, setTrials] = useState<{ days: OverviewRange; stats: TrialStats } | null>(null)
   const [failed, setFailed] = useState(false)
   const [activity, setActivity] = useState<ActivityItem[] | null>(null)
   const [activityLoading, setActivityLoading] = useState(true)
@@ -71,6 +72,9 @@ function DashboardPageInner() {
         console.error('[dashboard] overview failed:', err)
         setFailed(true)
       })
+    loadTrialStats(createClient(), days)
+      .then((stats) => request === requestRef.current && setTrials({ days, stats }))
+      .catch((err) => console.error('[dashboard] trials failed:', err))
   }, [])
 
   useEffect(() => {
@@ -109,6 +113,7 @@ function DashboardPageInner() {
     onMessageEvent: scheduleRefresh,
     onConversationEvent: scheduleRefresh,
   })
+  useTableRefresh(TRIAL_TABLES, scheduleRefresh)
 
   const handleRangeChange = useCallback(
     (next: OverviewRange) => {
@@ -121,6 +126,7 @@ function DashboardPageInner() {
   )
 
   const data = overview?.days === range ? overview : null
+  const trialStats = trials?.days === range ? trials.stats : null
 
   const onlineCount = useMemo(
     () =>
@@ -151,23 +157,23 @@ function DashboardPageInner() {
       />
 
       {data && needsSetup(data.setup) ? (
-        <SetupChecklist setup={data.setup} />
+        <>
+          <SetupChecklist setup={data.setup} />
+          <TrialsCard stats={trialStats} />
+        </>
       ) : (
         <>
           <AttentionRow data={data} now={now} onlineCount={onlineCount} />
-          <KpiRow data={data} currency={defaultCurrency} />
+          <KpiRow data={data} trials={trialStats} />
 
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
             <MessageVolumeCard data={data} />
             <ReplyQueueCard data={data} now={now} />
           </div>
 
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-3">
-            <PipelineCard data={data} currency={defaultCurrency} />
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <TrialsCard stats={trialStats} />
             <TeamCard data={data} now={now} />
-            <div className="lg:col-span-2 2xl:col-span-1">
-              <CampaignsCard data={data} />
-            </div>
           </div>
 
           <ActivityFeed items={activity} loading={activityLoading} />

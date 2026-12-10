@@ -9,6 +9,8 @@ export interface PhoneHealth {
   displayPhoneNumber: string | null
   quality: QualityRating
   limit: MessagingLimit | null
+  /** WAHA reports only whether its session works: no quality rating or limit. */
+  provider?: 'META' | 'WAHA'
 }
 
 export function parseQualityRating(raw: string | null | undefined): QualityRating {

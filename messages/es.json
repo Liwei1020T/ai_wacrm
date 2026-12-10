@@ -141,7 +141,8 @@
         "newContact": "Nuevo contacto",
         "newDeal": "Nuevo negocio",
         "newBroadcast": "Nueva difusión",
-        "newAutomation": "Nueva automatización"
+        "newAutomation": "Nueva automatización",
+        "newTrial": "Nueva clase de prueba"
       },
       "health": {
         "title": "Estado del número de WhatsApp",
@@ -154,7 +155,8 @@
         "perDay": "{count}/día",
         "unlimited": "Sin límite diario",
         "disconnected": "WhatsApp no conectado",
-        "unavailable": "No se pudo comprobar tu número"
+        "unavailable": "No se pudo comprobar tu número",
+        "wahaConnected": "Conectado (WAHA)"
       },
       "attention": {
         "waiting": "Esperan respuesta",
@@ -202,7 +204,13 @@
         "worse": "Peor que antes",
         "unchanged": "Sin cambios",
         "target": "Objetivo {minutes} min",
-        "targetMax": "{minutes} min"
+        "targetMax": "{minutes} min",
+        "trialsBooked": "Clases de prueba reservadas",
+        "trialsBookedInfo": "Clases de prueba reservadas en este periodo, por la IA o un administrador.",
+        "noShowRate": "Tasa de inasistencia",
+        "noShowRateInfo": "Parte de las clases de prueba del periodo marcadas como inasistencia, entre las marcadas como asistidas o inasistencia.",
+        "noShowOfFinished": "{noShow} de {finished} clases con resultado",
+        "noFinishedTrials": "Sin resultados de clases de prueba en este periodo"
       },
       "volume": {
         "title": "Volumen de mensajes",
@@ -321,7 +329,7 @@
           }
         },
         "previewTitle": "Aquí aparecerán tus cifras",
-        "previewHint": "Cuando los clientes empiecen a escribirte, esta página mostrará quién espera, lo rápido que responde tu equipo y cómo van tus negocios y campañas.",
+        "previewHint": "Cuando los clientes empiecen a escribirte, esta página mostrará quién espera, qué tan rápido responde tu equipo y cómo van las reservas de clases de prueba.",
         "previewAction": "Abrir bandeja de entrada"
       },
       "duration": {
@@ -331,6 +339,15 @@
         "hoursOnly": "{value} h",
         "days": "{value} d {remainder} h",
         "daysOnly": "{value} d"
+      },
+      "trials": {
+        "title": "Próximas clases de prueba",
+        "description": "Próximos 7 días, hora de Kuala Lumpur",
+        "link": "Clases de prueba",
+        "empty": "No hay clases de prueba en los próximos 7 días",
+        "emptyHint": "Las nuevas reservas de WhatsApp aparecen aquí.",
+        "needCoach": "{count, plural, =1 {1 clase necesita entrenador} other {# clases necesitan entrenador}}",
+        "more": "{count, plural, =1 {1 más} other {# más}} en la página de clases de prueba"
       }
     }
   },
