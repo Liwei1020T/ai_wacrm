@@ -293,12 +293,14 @@ Owner decisions: a class with no age range takes any age; a clearly adult studen
 
 - The embeddings endpoint is now `EMBEDDINGS_API_URL` (OpenAI-compatible; empty = OpenAI). Compose defaults it to OpenCode Go, `https://opencode.ai/inference/go/openai/v1/embeddings`, which serves the same `text-embedding-3-small` (1536 dimensions) at list price ($0.02 per 1M tokens, no Go discount, per opencode.ai/docs/console/go). The Academy field asks for an OpenCode Go key.
 - Checks: vitest for src/lib/ai and src/app/api/ai (28 files / 182 tests, including the new URL test), tsc and eslint clean. The endpoint answers 401 without a key. Not checked: a real Go key, and that Go returns 1536-dimension vectors.
-- Not deployed: Docker was not running when this was committed, and starting it would restart WAHA. Rebuild `wacrm` once Docker is back up.
+- Deployed with the reply-model change below.
 
 ## Reply model chosen in settings (2026-12-10)
 
 - Academy → AI settings → "AI reply model": Default (the Hermes config, DeepSeek `deepseek-flash`), OpenCode Go or DeepSeek, plus a model id. For OpenCode Go the id field suggests models from Go's public list (`/api/academy/models`, embedding and decision models left out). Stored in `business_settings.agent_provider` / `agent_model` (migration 101).
 - The worker reads the setting each turn and sends `provider` and `model` with the Hermes request, for WhatsApp replies and the test box alike. Source check of the pinned Hermes v1.0.0 (`gateway/platforms/api_server.py`, `_select_agent_runtime`): a per-request provider/model applies when the session has no override (each turn uses a fresh session), and a named provider without credentials fails closed, so the turn hands off to staff. `opencode-go` is a Hermes built-in provider reading `OPENCODE_GO_API_KEY`, now passed to the Hermes container.
 - Checks: tsc clean; vitest 182 files / 1,845 tests (new: the model is sent when chosen and omitted by default); eslint 0 problems.
-- Not checked: migration 101 against the database, the settings page in a browser, and a live Hermes turn on OpenCode Go. Docker was not running, and starting it would restart WAHA. Once it is up: apply 100 and 101, run `scripts/verify-clean-migrations.sh`, rebuild `wacrm` and `conversation-worker`, and recreate `hermes` with `OPENCODE_GO_API_KEY` set.
+- Deployed after the owner approved starting Docker (all containers had stopped about 8 hours earlier; they were started again, WAHA session `default` came back WORKING without a new QR scan). Migrations 100 and 101 applied; verify-clean-migrations: 99 migrations, all fixtures and both race checks passed. App and worker rebuilt; Hermes recreated with `OPENCODE_GO_API_KEY` wired (still empty).
+- Browser: the settings section lists 32 OpenCode Go models. With OpenCode Go / `deepseek-v4.1-flash` and no key, Hermes refused ("No usable credentials found for provider 'opencode-go'") and the test question FAILED, as designed. With DeepSeek / `deepseek-flash` chosen per request, a Chinese trial question was answered DONE. An unknown provider is refused (400). The setting was put back to Default and the test questions removed.
+- Not checked: a real OpenCode Go key (none provided), for replies or embeddings.
 
