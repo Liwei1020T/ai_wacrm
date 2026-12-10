@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { ModelInput } from './conversation-worker'
+import type { AgentModel, ModelInput } from './conversation-worker'
 
 const SYSTEM_PROMPT = [
   'You are Art Sport customer support for new-student enquiries and free trial classes.',
@@ -32,7 +32,7 @@ export function createHermesReply(baseUrl: string, apiKey: string, request = fet
     throw new Error('Invalid Hermes connection configuration')
   }
 
-  return async (input: ModelInput, signal: AbortSignal): Promise<unknown> => {
+  return async (input: ModelInput, signal: AbortSignal, model?: AgentModel): Promise<unknown> => {
     const sessionId = randomUUID()
     const response = await request(endpoint, {
       method: 'POST',
@@ -45,6 +45,8 @@ export function createHermesReply(baseUrl: string, apiKey: string, request = fet
       },
       body: JSON.stringify({
         stream: false,
+        // Hermes v1.0.0 honours a per-request provider/model; it fails closed when that provider has no key.
+        ...(model && { model: model.model, ...(model.provider && { provider: model.provider }) }),
         messages: [
           { role: 'system', content: SYSTEM_PROMPT },
           // The pinned API loads its own history when a session header is supplied.

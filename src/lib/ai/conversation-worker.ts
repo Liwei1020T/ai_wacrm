@@ -6,6 +6,18 @@ import { keywordSearch, type KnowledgeSearch } from './knowledge-search.ts'
 import type { ChatMessage } from './types'
 
 export type ModelInput = { messages: ChatMessage[]; business: Omit<AgentContext, 'accountId'> & { knowledge: string[] } }
+export type AgentModel = { provider: string | null; model: string }
+export type Generate = (input: ModelInput, signal: AbortSignal, model?: AgentModel) => Promise<unknown>
+
+/** The reply model an admin picked in Academy → AI settings (migration 101); none = Hermes's default. */
+export async function loadAgentModel(db: SupabaseClient, accountId: string): Promise<AgentModel | undefined> {
+  try {
+    const { data } = await db.from('business_settings').select('agent_provider, agent_model').eq('account_id', accountId).maybeSingle()
+    return data?.agent_model ? { provider: data.agent_provider ?? null, model: data.agent_model } : undefined
+  } catch {
+    return undefined
+  }
+}
 
 /** What the model sees of the account: the coach's phone goes only into the server-rendered confirmation. */
 export function modelBusiness(business: Omit<AgentContext, 'accountId'>, knowledge: string[]): ModelInput['business'] {
@@ -15,7 +27,7 @@ export function modelBusiness(business: Omit<AgentContext, 'accountId'>, knowled
 
 export async function processNextConversation(
   db: SupabaseClient,
-  generate: (input: ModelInput, signal: AbortSignal) => Promise<unknown>,
+  generate: Generate,
   search: KnowledgeSearch = keywordSearch(db),
 ) {
   const claim = await db.rpc('claim_conversation_work').maybeSingle()
@@ -58,7 +70,7 @@ export async function processNextConversation(
     }
     // Only admin-published, enabled documents are searched; a miss is not an error.
     const knowledge = (await search(accountId, last.content)).map(row => row.content)
-    const output = await generate({ messages, business: modelBusiness(business, knowledge) }, AbortSignal.timeout(30_000))
+    const output = await generate({ messages, business: modelBusiness(business, knowledge) }, AbortSignal.timeout(30_000), await loadAgentModel(db, accountId))
     turn = checkReplyLanguage(last.content, planTurn(output, { accountId, ...business }))
   } catch {
     const failure = await db.rpc('fail_conversation_work', lease)

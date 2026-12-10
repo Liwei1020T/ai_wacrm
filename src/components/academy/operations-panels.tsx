@@ -121,6 +121,7 @@ export function ConnectionsPanel() {
 
 interface Settings {
   new_conversation_mode: string; daily_ai_turn_limit: number; coach_template_name: string | null; coach_template_language: string; coach_group_chat_id: string | null
+  agent_provider: string | null; agent_model: string | null
   trial_confirmation_template: Record<TemplateLanguage, string>
 }
 const TEMPLATE_LANGUAGES: [TemplateLanguage, string][] = [['en', 'English'], ['zh', '中文'], ['ms', 'Bahasa Melayu']]
@@ -129,6 +130,8 @@ export function SettingsPanel() {
   const [form, setForm] = useState<Settings | null>(null)
   const [saving, runSave] = usePending()
   useEffect(() => { void api<{ settings: Settings }>('/api/academy/settings').then(d => d && setForm(d.settings)) }, [])
+  const [models, setModels] = useState<string[]>([])
+  useEffect(() => { void api<{ models: string[] }>('/api/academy/models').then(d => d && setModels(d.models)) }, [])
   const [language, setLanguage] = useState<TemplateLanguage>('en')
   if (!form) return <p role="status" className={muted}>Loading…</p>
   const save = () => runSave(async () => { if (await api('/api/academy/settings', 'PUT', form)) toast.success('Saved') })
@@ -147,6 +150,23 @@ export function SettingsPanel() {
       <label className="block text-sm">AI turns per day (0 disables AI)
         <input type="number" min={0} className={FIELD_CLASS} value={form.daily_ai_turn_limit} onChange={e => setForm({ ...form, daily_ai_turn_limit: Number(e.target.value) })} />
       </label>
+      <fieldset className="space-y-2">
+        <legend className="text-sm">AI reply model</legend>
+        <select aria-label="Model provider" className={FIELD_CLASS} value={form.agent_provider ?? ''}
+          onChange={e => setForm({ ...form, agent_provider: e.target.value || null, agent_model: e.target.value ? form.agent_model : null })}>
+          <option value="">Default (Hermes configuration)</option>
+          <option value="opencode-go">OpenCode Go</option>
+          <option value="deepseek">DeepSeek</option>
+        </select>
+        {form.agent_provider && (
+          <>
+            <input aria-label="Model id" list="agent-models" required className={FIELD_CLASS} placeholder="e.g. deepseek-v4.1-flash"
+              value={form.agent_model ?? ''} onChange={e => setForm({ ...form, agent_model: e.target.value })} />
+            {form.agent_provider === 'opencode-go' && <datalist id="agent-models">{models.map(m => <option key={m} value={m} />)}</datalist>}
+          </>
+        )}
+        <p className={muted}>Used for WhatsApp replies and the knowledge base test box. After saving, try a question there; if the provider has no key, the AI hands every chat to staff.</p>
+      </fieldset>
       <label className="block text-sm">Coach WhatsApp group for trial notices (WAHA group id, e.g. 120363…@g.us)
         <input className={FIELD_CLASS} value={form.coach_group_chat_id ?? ''} placeholder="Not set: notices go to opted-in coaches"
           onChange={e => setForm({ ...form, coach_group_chat_id: e.target.value })} />

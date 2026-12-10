@@ -35,6 +35,8 @@ services:
       API_SERVER_KEY: ${API_SERVER_KEY:?Generate a dedicated Hermes API key}
       HERMES_HOME: /opt/data
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      # Used when Academy → AI settings picks OpenCode Go (Hermes built-in provider opencode-go).
+      OPENCODE_GO_API_KEY: ${OPENCODE_GO_API_KEY:-}
     networks: [hermes-probe]
     tmpfs:
       # Capped: Hermes keeps a session per turn here; a full disk fails turns, which hand off to staff.

@@ -1,13 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { checkReplyLanguage, planTurn, type AgentContext } from './agent-turn.ts'
-import { modelBusiness, type ModelInput } from './conversation-worker.ts'
+import { loadAgentModel, modelBusiness, type Generate, type ModelInput } from './conversation-worker.ts'
 import { keywordSearch, type KnowledgeSearch } from './knowledge-search.ts'
 
 // Answers an admin's test question with the real agent and the account's live data
 // (migration 099). Nothing is sent, and no conversation, draft or memory is written.
 export async function answerNextTestQuestion(
   db: SupabaseClient,
-  generate: (input: ModelInput, signal: AbortSignal) => Promise<unknown>,
+  generate: Generate,
   search: KnowledgeSearch = keywordSearch(db),
 ) {
   const claim = await db.rpc('claim_ai_test_question').maybeSingle()
@@ -25,7 +25,8 @@ export async function answerNextTestQuestion(
     const rows = await search(account_id, question)
     sources = rows.map(row => ({ title: row.title }))
     const input: ModelInput = { messages: [{ role: 'user', content: question }], business: modelBusiness(business, rows.map(row => row.content)) }
-    const attempt = async () => checkReplyLanguage(question, planTurn(await generate(input, AbortSignal.timeout(30_000)), { accountId, ...business }))
+    const model = await loadAgentModel(db, account_id)
+    const attempt = async () => checkReplyLanguage(question, planTurn(await generate(input, AbortSignal.timeout(30_000), model), { accountId, ...business }))
     // Real chats retry a rejected model turn with backoff; a test question gets one immediate retry.
     const turn = await attempt().catch(attempt)
     reply = turn.reply || null
