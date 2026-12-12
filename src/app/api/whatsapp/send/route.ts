@@ -14,6 +14,7 @@ import {
 } from '@/lib/whatsapp/send-message'
 import { isUniqueViolation } from '@/lib/contacts/dedupe'
 import { getT } from '@/lib/i18n/translate'
+import { claimIfUnassigned } from '@/lib/inbox/handler'
 
 const t = getT('Api')
 
@@ -181,6 +182,7 @@ export async function POST(request: Request) {
             console.error('[manual-send] could not take over conversation', error.code)
             throw new SendMessageError('ownership_update_failed', 'Could not take over conversation', 503)
           }
+          await claimIfUnassigned(supabase, conversationId, userId)
         },
       })
 

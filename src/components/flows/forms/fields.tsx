@@ -113,7 +113,7 @@ export function NodeKeySelect({
       onValueChange={(v) => onChange(v === "__none__" ? null : v)}
     >
       <SelectTrigger aria-label={placeholder ?? t("pickNextNode")} className={cn("bg-muted", className)}>
-        <SelectValue placeholder={placeholder ?? "—"} />
+        <SelectValue>{(v: string | null) => (v && v !== "__none__" ? v : placeholder ?? t("none"))}</SelectValue>
       </SelectTrigger>
       <SelectContent>
         <SelectItem value="__none__">{t("none")}</SelectItem>

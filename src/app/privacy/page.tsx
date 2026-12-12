@@ -2,12 +2,10 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Privacy Policy" };
 
-// Owner to fill before going public: legal entity, registration number and contact.
-const OPERATOR = {
-  name: "Art Sport",
-  legal: "[Legal entity name and registration number — to be filled]",
-  contact: "[Contact email / WhatsApp number for privacy requests — to be filled]",
-};
+// Owner to fill before going public: legal entity with registration number, and a privacy contact.
+// Left empty, they are hidden (owner, 11 December 2026).
+const OPERATOR = { name: "Art Sport", legal: "", contact: "" };
+const entity = (open: string, close: string, none = "") => (OPERATOR.legal ? `${open}${OPERATOR.legal}${close}` : none);
 const EFFECTIVE = "10 December 2026";
 
 type Section = { title: string; body: string[] };
@@ -18,7 +16,7 @@ const VERSIONS: Version[] = [
     id: "en",
     label: "English",
     heading: "Privacy Policy",
-    intro: `This policy explains how ${OPERATOR.name} (${OPERATOR.legal}) handles personal data under Malaysia's Personal Data Protection Act 2010 (PDPA) when you contact us on WhatsApp or book a trial class. Effective ${EFFECTIVE}.`,
+    intro: `This policy explains how ${OPERATOR.name}${entity(" (", ")")} handles personal data under Malaysia's Personal Data Protection Act 2010 (PDPA) when you contact us on WhatsApp or book a trial class. Effective ${EFFECTIVE}.`,
     sections: [
       { title: "Data we collect", body: [
         "Your WhatsApp number, profile name, and the messages and media you send us.",
@@ -48,7 +46,7 @@ const VERSIONS: Version[] = [
         "We keep conversations, student and booking records while you are in contact with us and for our service records afterwards. You can ask us to delete them at any time, unless we must keep them by law.",
       ] },
       { title: "Your rights", body: [
-        "You may ask to access or correct your data, withdraw consent, or ask us to stop processing or delete it. Contact us below; we reply within 21 days. Giving us student details is voluntary, but without them we cannot book a class.",
+        "You may ask to access or correct your data, withdraw consent, or ask us to stop processing or delete it. Contact us on WhatsApp; we reply within 21 days. Giving us student details is voluntary, but without them we cannot book a class.",
       ] },
       { title: "Security", body: [
         "Access is limited to authorised staff with their own accounts. Data is stored on access-controlled systems and backups are encrypted.",
@@ -60,7 +58,7 @@ const VERSIONS: Version[] = [
     id: "zh",
     label: "中文",
     heading: "隐私政策",
-    intro: `本政策说明 ${OPERATOR.name}（${OPERATOR.legal}）在您通过 WhatsApp 联系我们或预约试课时，如何依照马来西亚《2010年个人资料保护法令》（PDPA）处理个人资料。生效日期：2026年12月10日。`,
+    intro: `本政策说明 ${OPERATOR.name}${entity("（", "）", " ")}在您通过 WhatsApp 联系我们或预约试课时，如何依照马来西亚《2010年个人资料保护法令》（PDPA）处理个人资料。生效日期：2026年12月10日。`,
     sections: [
       { title: "我们收集的资料", body: [
         "您的 WhatsApp 号码、头像名称，以及您发给我们的讯息和媒体。",
@@ -90,7 +88,7 @@ const VERSIONS: Version[] = [
         "在您与我们联系期间及之后作为服务记录，我们会保存对话、学生和预约记录。除非法律要求保留，您可随时要求删除。",
       ] },
       { title: "您的权利", body: [
-        "您可要求查阅或更正资料、撤回同意，或要求我们停止处理或删除资料。请通过下方方式联系，我们会在21天内回复。提供学生资料属自愿，但没有这些资料我们无法安排课程。",
+        "您可要求查阅或更正资料、撤回同意，或要求我们停止处理或删除资料。请通过 WhatsApp 联系我们，我们会在21天内回复。提供学生资料属自愿，但没有这些资料我们无法安排课程。",
       ] },
       { title: "资料安全", body: [
         "只有获授权的工作人员可使用各自的账号查看资料。资料存放于有访问控制的系统，备份已加密。",
@@ -102,7 +100,7 @@ const VERSIONS: Version[] = [
     id: "ms",
     label: "Bahasa Melayu",
     heading: "Dasar Privasi",
-    intro: `Dasar ini menerangkan cara ${OPERATOR.name} (${OPERATOR.legal}) mengendalikan data peribadi di bawah Akta Perlindungan Data Peribadi 2010 (PDPA) apabila anda menghubungi kami melalui WhatsApp atau menempah kelas percubaan. Berkuat kuasa 10 Disember 2026.`,
+    intro: `Dasar ini menerangkan cara ${OPERATOR.name}${entity(" (", ")")} mengendalikan data peribadi di bawah Akta Perlindungan Data Peribadi 2010 (PDPA) apabila anda menghubungi kami melalui WhatsApp atau menempah kelas percubaan. Berkuat kuasa 10 Disember 2026.`,
     sections: [
       { title: "Data yang kami kumpul", body: [
         "Nombor WhatsApp, nama profil, serta mesej dan media yang anda hantar kepada kami.",
@@ -132,7 +130,7 @@ const VERSIONS: Version[] = [
         "Kami menyimpan rekod perbualan, pelajar dan tempahan semasa anda berhubung dengan kami dan selepas itu sebagai rekod perkhidmatan. Anda boleh meminta kami memadamnya pada bila-bila masa, kecuali jika undang-undang mewajibkan kami menyimpannya.",
       ] },
       { title: "Hak anda", body: [
-        "Anda boleh meminta akses atau pembetulan data, menarik balik persetujuan, atau meminta kami berhenti memproses atau memadam data. Hubungi kami di bawah; kami akan membalas dalam 21 hari. Memberikan butiran pelajar adalah sukarela, tetapi tanpanya kami tidak dapat menempah kelas.",
+        "Anda boleh meminta akses atau pembetulan data, menarik balik persetujuan, atau meminta kami berhenti memproses atau memadam data. Hubungi kami melalui WhatsApp; kami akan membalas dalam 21 hari. Memberikan butiran pelajar adalah sukarela, tetapi tanpanya kami tidak dapat menempah kelas.",
       ] },
       { title: "Keselamatan", body: [
         "Akses terhad kepada kakitangan yang diberi kuasa dengan akaun masing-masing. Data disimpan dalam sistem berkawalan akses dan sandaran disulitkan.",
@@ -154,7 +152,7 @@ export default function PrivacyPage() {
         <section key={v.id} id={v.id} lang={v.id} className="mb-16 scroll-mt-8">
           <h1 className="mb-3 text-2xl font-semibold">{v.heading}</h1>
           <p className="mb-6 text-muted-foreground">{v.intro}</p>
-          {v.sections.map(s => (
+          {v.sections.filter(s => s.body[0]).map(s => (
             <div key={s.title} className="mb-6">
               <h2 className="mb-2 text-lg font-medium">{s.title}</h2>
               {s.body.length > 1

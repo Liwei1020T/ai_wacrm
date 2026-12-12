@@ -1,9 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildConversationContext } from './context'
-import { processNextConversation } from './conversation-worker'
+import { pendingPictures } from './pending-media'
+import { processNextConversation, modelBusiness } from './conversation-worker'
+import { planTurn } from './agent-turn'
 
 vi.mock('./context.ts', () => ({ buildConversationContext: vi.fn() }))
+vi.mock('./pending-media.ts', () => ({ pendingPictures: vi.fn() }))
 
 const lease = { conversation_id: 'thread', lease_token: 'lease', message_revision: 3 }
 const args = { p_conversation_id: 'thread', p_lease_token: 'lease', p_message_revision: 3 }
@@ -28,6 +31,7 @@ beforeEach(() => {
     fail_conversation_work: { data: true },
   })
   vi.mocked(buildConversationContext).mockResolvedValue([{ role: 'user', content: 'Hello' }])
+  vi.mocked(pendingPictures).mockResolvedValue([])
 })
 
 describe('conversation worker', () => {
@@ -42,12 +46,57 @@ describe('conversation worker', () => {
     })
   })
 
+  it('shows typing while the answer is worked out, and keeps it up only when a reply is staged', async () => {
+    const stop = vi.fn()
+    const showTyping = vi.fn(async () => stop)
+    await processNextConversation(db, vi.fn(async () => output), undefined, undefined, showTyping)
+    expect(showTyping).toHaveBeenCalledExactlyOnceWith('thread')
+    expect(stop).toHaveBeenCalledExactlyOnceWith(true)
+
+    stop.mockClear()
+    answers.apply_agent_turn = { data: false }
+    await expect(processNextConversation(db, vi.fn(async () => output), undefined, undefined, showTyping)).resolves.toBe('stale')
+    expect(stop).toHaveBeenCalledExactlyOnceWith(false)
+
+    stop.mockClear()
+    await expect(processNextConversation(db, vi.fn(async () => { throw new Error('model down') }), undefined, undefined, showTyping)).resolves.toBe('failed')
+    expect(stop).toHaveBeenCalledExactlyOnceWith(false)
+  })
+
+  it('does not show typing for a confirmation the database decides', async () => {
+    answers.try_confirm_draft = { data: 'COMMITTED' }
+    const showTyping = vi.fn()
+    await expect(processNextConversation(db, vi.fn(), undefined, undefined, showTyping)).resolves.toBe('committed')
+    expect(showTyping).not.toHaveBeenCalled()
+  })
+
   it('shows the model the coach name but not the phone', async () => {
-    answers.get_agent_context = { data: { ...context, sessions: [{ id: 's1', coach: { name: 'Coach Mei', phone: '+60100000003' } }] } }
+    answers.get_agent_context = { data: { ...context, sessions: [{ id: 's1', startAt: '2099-01-03T01:00:00Z', endAt: '2099-01-03T03:00:00Z', coach: { name: 'Coach Mei', phone: '+60100000003' } }] } }
     const generate = vi.fn(async () => output)
     await processNextConversation(db, generate)
     expect(JSON.stringify(generate.mock.calls[0])).not.toContain('+60100000003')
     expect(JSON.stringify(generate.mock.calls[0])).toContain('Coach Mei')
+    // Times are offered as weekday + am/pm; the raw timestamp never reaches the model.
+    const [session] = (generate.mock.calls[0] as unknown as [{ business: { sessions: object[] } }])[0].business.sessions
+    expect(session).toMatchObject({ weekday: 'Saturday', time: '9am-11am', dates: { '2099-01-03': 's1' } })
+    expect(session).not.toHaveProperty('startAt')
+  })
+
+  it('hands a voice message or file to a person without calling the model', async () => {
+    vi.mocked(pendingPictures).mockResolvedValue(null)
+    const generate = vi.fn()
+    await expect(processNextConversation(db, generate)).resolves.toBe('handoff')
+    expect(generate).not.toHaveBeenCalled()
+    expect(rpc).toHaveBeenLastCalledWith('apply_agent_turn', {
+      ...args, p_turn: { reply: '', language: 'en', interest: null, handoff: 'UNSUPPORTED_MEDIA' },
+    })
+  })
+
+  it('shows the model the pictures the customer sent', async () => {
+    vi.mocked(pendingPictures).mockResolvedValue(['data:image/png;base64,AAAA'])
+    const generate = vi.fn(async () => output)
+    await processNextConversation(db, generate)
+    expect((generate.mock.calls[0] as unknown as [{ images: string[] }])[0].images).toEqual(['data:image/png;base64,AAAA'])
   })
 
   it('commits a confirmation without calling the model', async () => {
@@ -79,4 +128,28 @@ describe('conversation worker', () => {
     expect(called().filter(name => name === 'apply_agent_turn')).toHaveLength(1)
     expect(called()).not.toContain('fail_conversation_work')
   })
+})
+
+it('merges sessions per venue, weekday and time, and planTurn resolves the short ref', () => {
+  const at = (id: string, day: string) => ({ id, startAt: `${day}T01:00:00Z`, endAt: `${day}T03:00:00Z`, class: 'Basic', minAge: null, maxAge: null, venue: 'Hall A', area: 'BM', coach: null })
+  const full = { ...context, sessions: [at('uuid-a', '2099-01-03'), at('uuid-b', '2099-01-10')],
+    draft: { action: 'CREATE', status: 'COLLECTING', fields: { sessionId: 'uuid-b' } } }
+  const seen = modelBusiness(full, [])
+  expect(seen.sessions).toEqual([{ class: 'Basic', minAge: null, maxAge: null, venue: 'Hall A', weekday: 'Saturday', time: '9am-11am', coach: null,
+    dates: { '2099-01-03': 's1', '2099-01-10': 's2' } }])
+  expect(seen.venues).toEqual([{ venue: 'Hall A', area: 'BM', address: null, maps: null }])
+  expect(seen.draft?.fields.sessionId).toBe('s2')
+  const turn = planTurn({ reply: 'ok', intent: 'TRIAL', language: 'en', action: { type: 'PROPOSE_BOOKING', studentName: 'A', studentAge: 20, sessionId: 's2' } },
+    { ...full, phone: '+60123456789' })
+  expect(turn.draft?.fields.sessionId).toBe('uuid-b')
+})
+
+it('sends each price list once, with the venues that charge it', () => {
+  const price = (venue: string | null, amount: number) => ({ class: 'Basic', venue, amount, currency: 'MYR', cycle: 'single class' })
+  const seen = modelBusiness({ ...context, pricing: [price('Hall B', 40), price('Hall A', 40), price('Hall C', 60), price(null, 40)] }, [])
+  const one = (amount: number) => [{ class: 'Basic', amount, currency: 'MYR', cycle: 'single class' }]
+  expect(seen.pricing).toEqual(expect.arrayContaining([
+    { venues: ['Hall A', 'Hall B'], prices: one(40) }, { venues: ['Hall C'], prices: one(60) }, { venues: null, prices: one(40) },
+  ]))
+  expect(seen.pricing).toHaveLength(3)
 })

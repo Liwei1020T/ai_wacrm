@@ -282,7 +282,7 @@ export function Step3Personalize({
               />
             )}
           {headerMediaError && (
-            <p className="mt-1.5 text-xs text-amber-300">
+            <p className="mt-1.5 text-xs text-amber-700">
               {headerMediaError === 'missing'
                 ? t('personalize.mediaUrlRequired')
                 : t('personalize.mediaUrlInvalid')}
@@ -329,7 +329,7 @@ export function Step3Personalize({
                       }
                     >
                       <SelectTrigger aria-label={t('personalize.type')} className="w-full border-border bg-muted text-foreground">
-                        <SelectValue />
+                        <SelectValue>{mapping.type === 'static' ? t('personalize.typeStatic') : mapping.type === 'field' ? t('personalize.typeContact') : t('personalize.typeCustom')}</SelectValue>
                       </SelectTrigger>
                       <SelectContent className="border-border bg-popover">
                         <SelectItem value="static">{t('personalize.typeStatic')}</SelectItem>
@@ -362,7 +362,12 @@ export function Step3Personalize({
                         }
                       >
                         <SelectTrigger aria-label={t('personalize.contactField')} className="w-full border-border bg-muted text-foreground">
-                          <SelectValue placeholder={t('personalize.selectContactField')} />
+                          <SelectValue>
+                            {(v: string | null) => {
+                              const field = contactFields.find((f) => f.value === v)
+                              return field ? t(`personalize.fieldMap.${field.labelKey}`) : t('personalize.selectContactField')
+                            }}
+                          </SelectValue>
                         </SelectTrigger>
                         <SelectContent className="border-border bg-popover">
                           {contactFields.map((field) => (
@@ -380,15 +385,16 @@ export function Step3Personalize({
                         }
                       >
                         <SelectTrigger aria-label={t('personalize.contactField')} className="w-full border-border bg-muted text-foreground">
-                          <SelectValue
-                            placeholder={
-                              loadingFields
+                          <SelectValue>
+                            {(v: string | null) =>
+                              customFields.find((f) => f.id === v)?.field_name ??
+                              (loadingFields
                                 ? t('personalize.loadingFields')
                                 : customFields.length === 0
                                   ? t('personalize.noCustomFields')
-                                  : t('personalize.selectCustomField')
+                                  : t('personalize.selectCustomField'))
                             }
-                          />
+                          </SelectValue>
                         </SelectTrigger>
                         <SelectContent className="border-border bg-popover">
                           {customFields.map((f) => (
@@ -428,7 +434,7 @@ export function Step3Personalize({
       </div>
 
       {unmappedKeys.length > 0 && (
-        <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
+        <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700">
           {t.rich('personalize.unmappedWarning', {
             keys: unmappedKeys.join(', '),
             mono: (chunks) => <span className="font-mono font-semibold">{chunks}</span>,

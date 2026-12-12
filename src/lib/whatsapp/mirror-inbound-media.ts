@@ -1,3 +1,4 @@
+import { chatMediaUrl } from "@/lib/media/chat-media";
 import { downloadMedia } from "./meta-api";
 import { extensionForMime } from "@/lib/media/filename";
 import { buildMediaPath, MEDIA_MAX_BYTES } from "@/lib/storage/upload-media";
@@ -11,7 +12,7 @@ import { buildMediaPath, MEDIA_MAX_BYTES } from "@/lib/storage/upload-media";
  * the proxy route behind it re-fetched from Meta on every single view,
  * so an attachment quietly became unviewable a month after it arrived.
  * Outbound media never had the problem: the composer uploads to
- * `chat-media` (migration 023) and stores a durable public URL. This
+ * `chat-media` (migration 023) and stores an authenticated URL. This
  * puts inbound on the same footing.
  *
  * Everything here is BEST EFFORT and returns `null` rather than
@@ -31,7 +32,6 @@ export interface MirrorStorage {
       body: Uint8Array | Buffer,
       options: { contentType: string; cacheControl: string; upsert: boolean },
     ): Promise<{ error: { message: string } | null }>;
-    getPublicUrl(path: string): { data: { publicUrl: string } };
   };
 }
 
@@ -142,7 +142,7 @@ export function mirrorFileName(args: {
 /**
  * Download the bytes from Meta and put them in `chat-media`.
  *
- * @returns the durable public URL, or `null` if the mirror was skipped
+ * @returns the authenticated URL, or `null` if the mirror was skipped
  *          or failed — in which case the caller must fall back to the
  *          proxy URL.
  */
@@ -226,10 +226,7 @@ export async function mirrorInboundMedia(
       return null;
     }
 
-    const {
-      data: { publicUrl },
-    } = storage.from(MIRROR_BUCKET).getPublicUrl(path);
-    return publicUrl || null;
+    return chatMediaUrl(path);
   } catch (error) {
     console.warn(
       `[mirror-media] could not mirror ${mediaId}:`,

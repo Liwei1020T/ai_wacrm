@@ -1,11 +1,18 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { ChatMessage } from './types'
 import { aiContextMessageLimit } from './defaults.ts'
+import { ATTACHMENT_NOTE, VOICE_MARK } from '../whatsapp/waha-events.ts'
 
 interface DbMessage {
   sender_type: 'customer' | 'agent' | 'bot'
+  content_type: string
   content_text: string | null
 }
+
+const ATTACHMENT_TYPES = ['image', 'video', 'audio', 'document']
+// The picture itself is attached to the turn that answers it (pending-media.ts).
+const PICTURE_NOTE = '[Picture]'
+const VOICE_NOTE = '[Voice message]'
 
 /**
  * Fetch the last N text messages of a conversation and map them to the
@@ -20,12 +27,15 @@ export async function buildConversationContext(
   db: SupabaseClient,
   conversationId: string,
   limit: number = aiContextMessageLimit(),
+  // The WhatsApp worker must see that a customer sent something other than text (a note plus any
+  // caption), so the model does not answer as if the message were not there.
+  { includeAttachments = false }: { includeAttachments?: boolean } = {},
 ): Promise<ChatMessage[]> {
   const { data, error } = await db
     .from('messages')
-    .select('sender_type, content_text')
+    .select('sender_type, content_type, content_text')
     .eq('conversation_id', conversationId)
-    .eq('content_type', 'text')
+    .in('content_type', includeAttachments ? ['text', ...ATTACHMENT_TYPES] : ['text'])
     .order('created_at', { ascending: false })
     .limit(limit)
 
@@ -33,9 +43,14 @@ export async function buildConversationContext(
 
   const rows = ((data ?? []) as DbMessage[]).reverse()
   return rows
-    .filter((m) => m.content_text && m.content_text.trim())
     .map((m) => ({
-      role: m.sender_type === 'customer' ? 'user' : 'assistant',
-      content: m.content_text!.trim(),
+      sender: m.sender_type,
+      text: m.content_type === 'text' || m.content_type === undefined
+        ? m.content_text?.trim() ?? ''
+        : m.sender_type !== 'customer' ? ''
+          : m.content_type === 'audio' && m.content_text?.startsWith(VOICE_MARK) ? `${VOICE_NOTE} ${m.content_text.slice(VOICE_MARK.length)}`
+            : `${m.content_type === 'image' ? PICTURE_NOTE : ATTACHMENT_NOTE} ${m.content_text ?? ''}`.trim(),
     }))
+    .filter((m) => m.text)
+    .map((m) => ({ role: m.sender === 'customer' ? 'user' : 'assistant', content: m.text }))
 }

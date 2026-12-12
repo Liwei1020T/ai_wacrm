@@ -76,7 +76,7 @@ export function InboxSettings() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-foreground">
-            <Timer className="size-4 text-primary" />
+            <Timer className="size-4 text-muted-foreground" />
             {t("replyTarget")}
           </CardTitle>
           <CardDescription className="text-muted-foreground">

@@ -8,6 +8,14 @@ export type SendOutcome =
   | { status: 'SENT'; providerMessageId: string }
   | { status: 'FAILED' | 'UNKNOWN' }
 
+/** Milliseconds since the customer's last message, when this reply answers it; 0 for a message sent unasked (a reminder). */
+export async function customerWaitedMs(db: SupabaseClient, conversationId: string) {
+  const { data } = await db.from('messages').select('created_at').eq('conversation_id', conversationId)
+    .eq('sender_type', 'customer').order('created_at', { ascending: false }).limit(1)
+  const waited = Date.now() - Date.parse(data?.[0]?.created_at ?? '')
+  return waited > 0 && waited < 120_000 ? waited : 0
+}
+
 export async function dispatchNextAiReply(
   db: SupabaseClient,
   send: (reply: RoutedReply, signal: AbortSignal, stillWanted: () => Promise<boolean>) => Promise<SendOutcome>,

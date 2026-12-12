@@ -16,15 +16,10 @@ const TONE_CLASS = {
   neutral: 'bg-muted text-muted-foreground',
 } as const
 
-export function DeltaBadge({ change }: { change: Change }) {
+function DeltaBadge({ change }: { change: Change }) {
   const t = useTranslations('Dashboard.overview.kpi')
   const Icon = change.trend === 'up' ? ArrowUp : change.trend === 'down' ? ArrowDown : Minus
-  const label =
-    change.percent == null
-      ? change.trend === 'flat'
-        ? t('noComparison')
-        : t('new')
-      : `${Math.abs(change.percent)}%`
+  const label = change.percent == null ? t('new') : `${Math.abs(change.percent)}%`
   const srLabel =
     change.tone === 'good' ? t('better') : change.tone === 'bad' ? t('worse') : t('unchanged')
   return (
@@ -76,10 +71,13 @@ export function KpiTile({
         {value}
         {unit ? <span className="ml-1 text-sm font-medium text-muted-foreground">{unit}</span> : null}
       </p>
-      <div className="flex items-center justify-between gap-2">
-        <DeltaBadge change={change} />
-        <span className="truncate text-xs text-muted-foreground">{comparisonLabel}</span>
-      </div>
+      {/* With no figure on one side there is nothing to compare, so the row is left out. */}
+      {(change.percent != null || change.trend !== 'flat') && (
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+          <DeltaBadge change={change} />
+          <span className="text-xs text-muted-foreground">{comparisonLabel}</span>
+        </div>
+      )}
       {footer}
     </Card>
   )

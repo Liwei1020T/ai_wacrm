@@ -15,13 +15,12 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   OVERVIEW_RANGES,
   minutesBetween,
-  needsSetup,
   type DashboardOverview,
   type OverviewRange,
 } from '@/lib/dashboard/overview'
 import { Skeleton } from './skeleton'
 import { useFormatDuration } from './use-format-duration'
-import { WhatsAppHealthChip } from './whatsapp-health-chip'
+import { useWhatsAppHealth, WhatsAppHealthChip } from './whatsapp-health-chip'
 
 const NEW_ITEMS = [
   { key: 'newContact', href: '/contacts', icon: UserPlus },
@@ -44,11 +43,13 @@ export function OverviewHeader({
   const router = useRouter()
   const locale = useLocale()
   const formatDuration = useFormatDuration()
+  const health = useWhatsAppHealth()
 
   let context: string | null = null
   if (data) {
     const a = data.attention
-    if (needsSetup(data.setup)) context = t('contextSetup')
+    // "Finish setup" only while WhatsApp is down (Meta, or WAHA via the health check), as in the setup checklist.
+    if (!data.setup.whatsappConnected && health?.state !== 'connected') context = t('contextSetup')
     else if (a.waiting > 0 && a.oldestWaitingSince)
       context = t('contextWaiting', {
         count: a.waiting,

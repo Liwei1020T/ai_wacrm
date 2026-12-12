@@ -14,7 +14,8 @@ vi.mock('@/lib/webhooks/ssrf', () => ({
 import { ensureMediaHeaderHandle } from './template-header-handle';
 import { uploadResumableMedia } from './meta-api';
 import { isDeliverableUrl } from '@/lib/webhooks/ssrf';
-import type { TemplatePayload } from './template-validators';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { validateTemplatePayload, type TemplatePayload } from './template-validators';
 
 const MB = 1024 * 1024;
 
@@ -73,6 +74,27 @@ describe('ensureMediaHeaderHandle', () => {
   it('throws an actionable error when META_APP_ID is unset', async () => {
     const p = payload();
     await expect(ensureMediaHeaderHandle(p, 'tok')).rejects.toThrow(/META_APP_ID/);
+  });
+
+  it('validates and uploads a private sample within the current account', async () => {
+    vi.stubEnv('META_APP_ID', 'app-1');
+    const accountId = 'a0000000-0000-4000-8000-000000000001';
+    const path = `account-${accountId}/sample.png`;
+    const p = payload({ header_media_url: `/api/whatsapp/chat-media/${path}` });
+    const download = vi.fn(async () => ({ data: new Blob(['sample'], { type: 'image/png' }), error: null }));
+    const storage = { from: vi.fn(() => ({ download })) } as unknown as SupabaseClient['storage'];
+    const foreignAccount = 'b0000000-0000-4000-8000-000000000001';
+
+    expect(() => validateTemplatePayload(p, foreignAccount)).toThrow();
+    await expect(ensureMediaHeaderHandle(p, 'tok', { storage, accountId: foreignAccount })).rejects.toThrow();
+    expect(download).not.toHaveBeenCalled();
+
+    expect(() => validateTemplatePayload(p, accountId)).not.toThrow();
+    await ensureMediaHeaderHandle(p, 'tok', { storage, accountId });
+    expect(download).toHaveBeenCalledWith(path);
+    expect(isDeliverableUrl).not.toHaveBeenCalled();
+    expect(uploadedAs()).toEqual({ fileName: 'header.png', mimeType: 'image/png' });
+    expect(p.header_handle).toBe('HANDLE123');
   });
 
   describe('image headers (unchanged from #230)', () => {

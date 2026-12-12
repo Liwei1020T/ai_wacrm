@@ -114,10 +114,10 @@ export function AiUsageCard() {
   return (
     <Card>
       <CardHeader>
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:gap-4">
           <div>
             <CardTitle className="flex items-center gap-2 text-base">
-              <BarChart3 className="h-4 w-4 text-primary" /> {t('title')}
+              <BarChart3 className="h-4 w-4 text-muted-foreground" /> {t('title')}
             </CardTitle>
             <CardDescription>
               {t('description')}
@@ -128,7 +128,7 @@ export function AiUsageCard() {
             onValueChange={(v) => setDays(Number(v))}
           >
             <SelectTrigger aria-label={t('title')} className="w-32 flex-shrink-0">
-              <SelectValue />
+              <SelectValue>{t('window', { days })}</SelectValue>
             </SelectTrigger>
             <SelectContent>
               {WINDOWS.map((w) => (
@@ -176,10 +176,9 @@ export function AiUsageCard() {
                 data={chartData}
                 index="day"
                 categories={[tokensLabel]}
-                colors={['violet']}
+                colors={['court']}
                 valueFormatter={(v) => formatCompactNumber(v)}
                 showLegend={false}
-                yAxisWidth={48}
                 className="h-[200px]"
               />
             </div>

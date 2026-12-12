@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { expect, it, vi } from 'vitest'
-import { dispatchNextAiReply } from './outbound-worker'
+import { customerWaitedMs, dispatchNextAiReply } from './outbound-worker'
 
 function database(provider: 'META' | 'WAHA' | null = 'META') {
   const rpc = vi.fn().mockReturnValueOnce({
@@ -52,4 +52,11 @@ it('records an interrupted send as UNKNOWN and never invokes the provider twice'
   expect(rpc).toHaveBeenLastCalledWith('finish_ai_dispatch_work', expect.objectContaining({
     p_status: 'UNKNOWN', p_provider_message_id: null,
   }))
+})
+
+it.each([[8, 8000], [600, 0]])('counts a wait of %s s as %s ms of typing already done', async (secondsAgo, expected) => {
+  const chain: Record<string, unknown> = { limit: async () => ({ data: [{ created_at: new Date(Date.now() - secondsAgo * 1000).toISOString() }] }) }
+  for (const name of ['select', 'eq', 'order']) chain[name] = () => chain
+  const waited = await customerWaitedMs({ from: () => chain } as unknown as SupabaseClient, 'thread')
+  expect(Math.round(waited / 1000) * 1000).toBe(expected)
 })

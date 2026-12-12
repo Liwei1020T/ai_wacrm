@@ -1,3 +1,4 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   sendMediaMessage,
@@ -36,6 +37,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
 })
 
 describe('phone recipients keep the legacy envelope', () => {
@@ -66,6 +68,37 @@ describe('phone recipients keep the legacy envelope', () => {
     expect(captured).not.toHaveProperty('recipient')
   })
 })
+
+it.each(['/api/whatsapp/chat-media/', 'https://old-storage.test/storage/v1/object/public/chat-media/'])(
+  'signs template attachment references before sending (%s)',
+  async (prefix) => {
+    const accountId = 'a0000000-0000-4000-8000-000000000001'
+    const path = `account-${accountId}/sample.png`
+    const source = prefix + path
+    const signedPath = `/storage/v1/object/sign/chat-media/${path}?token=example`
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://storage.test')
+    const createSignedUrl = vi.fn(async () => ({ data: { signedUrl: 'http://internal.test' + signedPath }, error: null }))
+    const storage = { from: vi.fn(() => ({ createSignedUrl })) } as unknown as SupabaseClient['storage']
+    const template = {
+      id: 'template', user_id: 'user', name: 'hi', category: 'Utility' as const,
+      header_type: 'image' as const, header_media_url: source, body_text: 'Hi', created_at: '',
+    }
+    const args = { ...BASE, to: '15551230000', templateName: 'hi', template, attachment: { storage, accountId } }
+
+    await expect(sendTemplateMessage({
+      ...args, attachment: { storage, accountId: 'b0000000-0000-4000-8000-000000000001' },
+    })).rejects.toThrow('Invalid chat attachment')
+    expect(createSignedUrl).not.toHaveBeenCalled()
+    expect(captured).toBeNull()
+
+    await sendTemplateMessage(args)
+    expect(createSignedUrl).toHaveBeenCalledWith(path, 300)
+    expect(captured).toMatchObject({
+      template: { components: [{ type: 'header', parameters: [{ image: { link: 'https://storage.test' + signedPath } }] }] },
+    })
+    expect(template.header_media_url).toBe(source)
+  },
+)
 
 describe('BSUID recipients switch to Meta`s `recipient` field', () => {
   it('sendTextMessage sends recipient and drops to/recipient_type', async () => {

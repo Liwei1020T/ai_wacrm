@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({
   resolveConversationByPhone: vi.fn(),
   sendMessageToConversation: vi.fn(),
   dispatchWebhookEvent: vi.fn(),
-  supabase: { __client: true },
+  supabase: { __client: true, rpc: vi.fn() },
 }));
 
 vi.mock('next/server', async (importOriginal) => ({
@@ -19,6 +19,7 @@ vi.mock('@/lib/auth/api-context', () => ({
   requireApiKey: vi.fn(async () => ({
     supabase: mocks.supabase,
     accountId: 'account-1',
+    keyId: 'key-1',
   })),
 }));
 
@@ -46,6 +47,7 @@ function sendRequest() {
 
 beforeEach(() => {
   mocks.afterCallbacks = [];
+  mocks.supabase.rpc.mockReset().mockResolvedValue({ error: null });
   mocks.resolveConversationByPhone.mockReset();
   mocks.sendMessageToConversation.mockReset();
   mocks.dispatchWebhookEvent.mockReset();
@@ -89,5 +91,17 @@ describe('POST /api/v1/messages', () => {
     expect(res.status).toBe(201);
     expect(mocks.afterCallbacks).toHaveLength(0);
     expect(mocks.dispatchWebhookEvent).not.toHaveBeenCalled();
+  });
+  it('fails closed when the send key cannot acquire conversation ownership', async () => {
+    mocks.resolveConversationByPhone.mockResolvedValue({ conversationId: 'cv1', contactId: 'c1' });
+    mocks.supabase.rpc.mockResolvedValue({ error: { code: '42501' } });
+    mocks.sendMessageToConversation.mockImplementation(async (_db, _accountId, params) => {
+      await params.beforeSend();
+      throw new Error('provider must not be reached');
+    });
+    expect((await POST(sendRequest())).status).toBe(503);
+    expect(mocks.supabase.rpc).toHaveBeenCalledWith('take_over_before_api_send', {
+      p_account_id: 'account-1', p_conversation_id: 'cv1', p_api_key_id: 'key-1',
+    });
   });
 });

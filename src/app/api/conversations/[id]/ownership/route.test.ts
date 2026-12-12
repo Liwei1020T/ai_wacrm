@@ -14,6 +14,7 @@ vi.mock('@/lib/auth/account', () => ({
 vi.mock('@/lib/flows/admin-client', () => ({
   supabaseAdmin: () => ({ rpc: mocks.rpc }),
 }))
+vi.mock('@/lib/inbox/handler', () => ({ claimIfUnassigned: vi.fn(), releaseOwn: vi.fn() }))
 vi.mock('@/lib/rate-limit', () => ({
   checkRateLimit: () => ({ success: true }),
   RATE_LIMITS: { adminAction: {} },

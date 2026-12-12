@@ -132,6 +132,16 @@ export async function POST(request: Request) {
         templateParams,
         templateMessageParams,
         interactivePayload,
+        beforeSend: async () => {
+          const { error } = await ctx.supabase.rpc('take_over_before_api_send', {
+            p_account_id: ctx.accountId,
+            p_conversation_id: resolved.conversationId,
+            p_api_key_id: ctx.keyId,
+          });
+          if (error) {
+            throw new SendMessageError('ownership_update_failed', 'Could not take over conversation', 503);
+          }
+        },
         replyToMessageId:
           typeof body.reply_to_message_id === 'string'
             ? body.reply_to_message_id

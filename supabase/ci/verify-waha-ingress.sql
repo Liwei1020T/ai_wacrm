@@ -108,4 +108,54 @@ begin
 end;
 $$;
 
+-- 117: sender name and phone fill empty contact fields; a copied attachment is stored as media.
+do $$
+declare
+  acct uuid := (select account_id from app_private.waha_connections where session_name='waha-crm-fixture');
+  lid_contact uuid;
+  shared_contact uuid;
+  media_row record;
+begin
+  if public.waha_session_account('waha-crm-fixture') is distinct from acct then
+    raise exception 'waha_session_account did not resolve the bound account';
+  end if;
+  set local role service_role;
+  perform public.record_waha_webhook_event(jsonb_build_object(
+    'session','waha-crm-fixture','providerMessageId','false_777@lid_m1','kind','inbound','chatId','777@lid',
+    'text','[Attachment - open WhatsApp to view] court?','caption','court?','timestamp',1800000100,
+    'pushName','Mei Ling','phone','60123456789',
+    'mediaUrl','/api/whatsapp/chat-media/account-' || acct || '/inbound/m1-image-1800000100.jpg',
+    'mediaType','image/jpeg','contentType','image'));
+  -- A foreign account's object is ignored and the text placeholder is kept.
+  perform public.record_waha_webhook_event(jsonb_build_object(
+    'session','waha-crm-fixture','providerMessageId','false_777@lid_m2','kind','inbound','chatId','777@lid',
+    'text','[Attachment - open WhatsApp to view]','timestamp',1800000200,'pushName','Someone Else',
+    'mediaUrl','/api/whatsapp/chat-media/account-00000000-0000-4000-8000-000000000000/inbound/x.jpg',
+    'mediaType','image/jpeg','contentType','image'));
+  -- A number that another contact already has is not copied (unique phone per account).
+  perform public.record_waha_webhook_event(jsonb_build_object(
+    'session','waha-crm-fixture','providerMessageId','false_888@lid_m3','kind','inbound','chatId','888@lid',
+    'text','hi','timestamp',1800000300,'phone','15551230000'));
+  reset role;
+
+  select contact_id into strict lid_contact from app_private.waha_contacts where chat_id='777@lid';
+  if not exists (select from public.contacts where id=lid_contact and name='Mei Ling' and phone='60123456789') then
+    raise exception 'Sender name or phone was not stored, or a later name overwrote it';
+  end if;
+  select m.content_type, m.content_text, m.media_url, m.media_type into strict media_row from public.messages m
+  where m.message_id='false_777@lid_m1';
+  if media_row.content_type <> 'image' or media_row.content_text <> 'court?' or media_row.media_type <> 'image/jpeg'
+    or media_row.media_url not like '/api/whatsapp/chat-media/account-%' then
+    raise exception 'Copied attachment was not stored as an image message';
+  end if;
+  if (select content_type from public.messages where message_id='false_777@lid_m2') <> 'text' then
+    raise exception 'A foreign chat-media object was accepted';
+  end if;
+  select contact_id into strict shared_contact from app_private.waha_contacts where chat_id='888@lid';
+  if (select phone from public.contacts where id=shared_contact) <> '' then
+    raise exception 'A phone owned by another contact was copied';
+  end if;
+end;
+$$;
+
 rollback;

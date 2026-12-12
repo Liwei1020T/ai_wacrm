@@ -1,26 +1,12 @@
-import React from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { createTranslator, NextIntlClientProvider } from 'next-intl';
+import { createTranslator } from 'next-intl';
 import { format, formatDistance } from 'date-fns';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import messages from '../../messages/pt.json';
 import { getDateLocale } from './date-locale';
 import type { Translate } from '@/lib/i18n/translate';
 import { presenceLabel } from '@/lib/presence';
 import { buildHandoffSummary } from '@/lib/ai/handoff';
 import { notificationText } from '@/lib/notifications/notification-text';
-import { ModeToggle } from '@/components/layout/mode-toggle';
-import { AppearancePanel } from '@/components/settings/appearance-panel';
-
-const themeState = vi.hoisted(() => ({ mode: 'dark', theme: 'violet' }));
-vi.mock('@/hooks/use-theme', () => ({
-  useTheme: () => ({
-    ...themeState,
-    setMode: vi.fn(),
-    setTheme: vi.fn(),
-    toggleMode: vi.fn(),
-  }),
-}));
 
 function translator(namespace: string): Translate {
   return createTranslator({
@@ -92,37 +78,6 @@ describe('Portuguese messages in their UI context', () => {
       '0 tags · 0 contatos'
     );
     expect(t('importBtn', { count: 0 })).toBe('Importar 0 contatos');
-  });
-
-  it.each([
-    ['dark', 'claro'],
-    ['light', 'escuro'],
-  ])(
-    'describes the destination of the %s mode toggle in Portuguese',
-    (mode, target) => {
-      themeState.mode = mode;
-      const html = renderToStaticMarkup(
-        <NextIntlClientProvider locale="pt" messages={messages} timeZone="UTC">
-          <ModeToggle />
-        </NextIntlClientProvider>
-      );
-      expect(html).toContain(`aria-label="Mudar para o modo ${target}"`);
-    }
-  );
-
-  it('renders localized theme names, descriptions and accessible mode labels', () => {
-    const html = renderToStaticMarkup(
-      <NextIntlClientProvider locale="pt" messages={messages} timeZone="UTC">
-        <AppearancePanel />
-      </NextIntlClientProvider>
-    );
-    expect(html).toContain('aria-label="Usar o modo claro"');
-    expect(html).toContain('aria-label="Usar o modo escuro"');
-    expect(html).toContain('Usar o tema Azul-cobalto');
-    expect(html).toContain(
-      'Padrão da Art Sport — verde de quadra de badminton.'
-    );
-    expect(html).not.toMatch(/Growth-coded|product-y|Use light|Use dark/);
   });
 
   it('formats month names and durations in Brazilian Portuguese', () => {

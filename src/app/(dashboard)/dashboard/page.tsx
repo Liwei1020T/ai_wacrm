@@ -33,7 +33,7 @@ import { TrialsCard } from '@/components/dashboard/trials-card'
 
 const POLL_MS = 60_000
 const REALTIME_DEBOUNCE_MS = 2_000
-const TRIAL_TABLES = ['trial_bookings', 'action_items'] as const
+const TRIAL_TABLES = ['trial_bookings', 'action_items', 'class_sessions'] as const
 
 export default function DashboardPage() {
   return (
@@ -56,6 +56,7 @@ function DashboardPageInner() {
   const [activityLoading, setActivityLoading] = useState(true)
   const [now, setNow] = useState(() => Date.now())
   const requestRef = useRef(0)
+  const trialRequestRef = useRef(0)
   const debounceRef = useRef<number | null>(null)
 
   const refresh = useCallback((days: OverviewRange) => {
@@ -72,14 +73,22 @@ function DashboardPageInner() {
         console.error('[dashboard] overview failed:', err)
         setFailed(true)
       })
-    loadTrialStats(createClient(), days)
-      .then((stats) => request === requestRef.current && setTrials({ days, stats }))
-      .catch((err) => console.error('[dashboard] trials failed:', err))
   }, [])
+
+  const refreshTrials = useCallback(async () => {
+    const request = ++trialRequestRef.current
+    try {
+      const stats = await loadTrialStats(createClient(), range)
+      if (request === trialRequestRef.current) setTrials({ days: range, stats })
+    } catch (err) {
+      console.error('[dashboard] trials failed:', err)
+    }
+  }, [range])
 
   useEffect(() => {
     refresh(range)
-  }, [range, refresh])
+    void Promise.resolve().then(refreshTrials)
+  }, [range, refresh, refreshTrials])
 
   useEffect(() => {
     loadActivity(createClient(), 50)
@@ -91,10 +100,13 @@ function DashboardPageInner() {
   useEffect(() => {
     const tick = window.setInterval(() => {
       setNow(Date.now())
-      if (document.visibilityState === 'visible') refresh(range)
+      if (document.visibilityState === 'visible') {
+        refresh(range)
+        void refreshTrials()
+      }
     }, POLL_MS)
     return () => window.clearInterval(tick)
-  }, [range, refresh])
+  }, [range, refresh, refreshTrials])
 
   useEffect(
     () => () => {
@@ -113,7 +125,7 @@ function DashboardPageInner() {
     onMessageEvent: scheduleRefresh,
     onConversationEvent: scheduleRefresh,
   })
-  useTableRefresh(TRIAL_TABLES, scheduleRefresh)
+  useTableRefresh(TRIAL_TABLES, refreshTrials)
 
   const handleRangeChange = useCallback(
     (next: OverviewRange) => {

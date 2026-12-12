@@ -323,7 +323,7 @@ function SendButtonsForm({
                 variant="ghost"
                 size="sm"
                 onClick={() => removeButton(i)}
-                className="text-red-400 hover:bg-red-500/10 hover:text-red-300"
+                className="text-red-700 hover:bg-red-500/10 hover:text-red-700"
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </Button>
@@ -498,7 +498,7 @@ function SendListForm({
                   variant="ghost"
                   size="sm"
                   onClick={() => removeSection(sIdx)}
-                  className="shrink-0 text-red-400 hover:bg-red-500/10 hover:text-red-300"
+                  className="shrink-0 text-red-700 hover:bg-red-500/10 hover:text-red-700"
                   aria-label={t("removeSection")}
                 >
                   <Trash2 className="h-3.5 w-3.5" />
@@ -552,7 +552,7 @@ function SendListForm({
                   variant="ghost"
                   size="sm"
                   onClick={() => removeRow(sIdx, rIdx)}
-                  className="text-red-400 hover:bg-red-500/10 hover:text-red-300"
+                  className="text-red-700 hover:bg-red-500/10 hover:text-red-700"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </Button>
@@ -637,7 +637,7 @@ function ConditionForm({
             }
           >
             <SelectTrigger aria-label={t("ifLabel")} className="bg-muted">
-              <SelectValue />
+              <SelectValue>{t(subject === "var" ? "capturedVariable" : subject === "tag" ? "contactHasTag" : "contactField")}</SelectValue>
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="var">{t("capturedVariable")}</SelectItem>
@@ -660,7 +660,7 @@ function ConditionForm({
               onValueChange={(v) => onUpdateConfig({ subject_key: v })}
             >
               <SelectTrigger aria-label={t("tagLabel")} className="bg-muted">
-                <SelectValue placeholder={t("pickTag")} />
+                <SelectValue>{(v: string | null) => tags.find((tag) => tag.id === v)?.name ?? t("pickTag")}</SelectValue>
               </SelectTrigger>
               <SelectContent>
                 {tags.map((t) => (
@@ -676,7 +676,10 @@ function ConditionForm({
               onValueChange={(v) => onUpdateConfig({ subject_key: v })}
             >
               <SelectTrigger aria-label={t("fieldLabel")} className="bg-muted">
-                <SelectValue placeholder={t("pickField")} />
+                <SelectValue>
+                  {(v: string | null) =>
+                    v === "name" || v === "email" || v === "phone" || v === "company" ? tContact(v) : t("pickField")}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="name">{tContact("name")}</SelectItem>
@@ -713,7 +716,7 @@ function ConditionForm({
             }
           >
             <SelectTrigger aria-label={t("operatorLabel")} className="bg-muted">
-              <SelectValue />
+              <SelectValue>{t(({ present: "isPresent", absent: "isAbsent", equals: "equals", contains: "contains" } as const)[operator])}</SelectValue>
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="present">{t("isPresent")}</SelectItem>
@@ -792,7 +795,7 @@ function SetTagForm({
             }
           >
             <SelectTrigger aria-label={t("actionLabel")} className="bg-muted">
-              <SelectValue />
+              <SelectValue>{t((cfg.mode ?? "add") === "remove" ? "removeTag" : "addTag")}</SelectValue>
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="add">{t("addTag")}</SelectItem>
@@ -808,7 +811,7 @@ function SetTagForm({
               onValueChange={(v) => onUpdateConfig({ tag_id: v })}
             >
               <SelectTrigger aria-label={t("tagLabel")} className="bg-muted">
-                <SelectValue placeholder={t("pickTag")} />
+                <SelectValue>{(v: string | null) => tags.find((tag) => tag.id === v)?.name ?? t("pickTag")}</SelectValue>
               </SelectTrigger>
               <SelectContent>
                 {tags.map((t) => (
@@ -964,7 +967,7 @@ function SendMediaForm({
           }}
         >
           <SelectTrigger aria-label={t("mediaTypeLabel")} className="bg-muted">
-            <SelectValue />
+            <SelectValue>{t(mediaType === "video" ? "videoLabel" : mediaType === "document" ? "documentLabel" : "imageLabel")}</SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="image">{t("imageLabel")}</SelectItem>
@@ -980,12 +983,12 @@ function SendMediaForm({
         <label className="mb-1 block text-xs text-muted-foreground">{t("fileLabel")}</label>
         {cfg.media_url ? (
           <div className="flex items-center gap-2 rounded-md border border-border bg-muted px-3 py-2 text-xs">
-            <Paperclip className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
+            <Paperclip className="h-3.5 w-3.5 shrink-0 text-cyan-700" />
             <a
               href={cfg.media_url}
               target="_blank"
               rel="noopener noreferrer"
-              className="min-w-0 flex-1 truncate text-foreground hover:text-cyan-300"
+              className="min-w-0 flex-1 truncate text-foreground hover:text-cyan-700"
               title={displayName || cfg.media_url}
             >
               {displayName || cfg.media_url}

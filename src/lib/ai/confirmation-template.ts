@@ -3,7 +3,7 @@
 // Imported by the worker under node --experimental-strip-types, so keep it dependency-free.
 
 export type TemplateLanguage = 'en' | 'zh' | 'ms'
-export const PLACEHOLDERS = ['student', 'age', 'parent', 'date', 'time', 'venue', 'area', 'class', 'coach', 'fee', 'registration_fee'] as const
+export const PLACEHOLDERS = ['student', 'age', 'parent', 'date', 'time', 'venue', 'address', 'maps', 'area', 'class', 'coach', 'fee', 'registration_fee'] as const
 export const MAX_TEMPLATE_LENGTH = 3000
 
 const BRING_EN = `*What to Bring for Your Free Trial Class*
@@ -25,6 +25,8 @@ export const DEFAULT_TEMPLATES: Record<TemplateLanguage, string> = {
 📅 Date: {date}
 ⏰ Time: {time}
 📍 Venue: {venue}
+🏠 Address: {address}
+🧭 Map: {maps}
 🗺️ Area: {area}
 📚 Class: {class}
 📞 Coach: {coach}
@@ -41,6 +43,8 @@ ${BRING_EN}`,
 📅 日期：{date}
 ⏰ 时间：{time}
 📍 场馆：{venue}
+🏠 地址：{address}
+🧭 地图：{maps}
 🗺️ 地区：{area}
 📚 班别：{class}
 📞 教练：{coach}
@@ -66,6 +70,8 @@ ${BRING_EN}`,
 📅 Tarikh: {date}
 ⏰ Masa: {time}
 📍 Tempat: {venue}
+🏠 Alamat: {address}
+🧭 Peta: {maps}
 🗺️ Kawasan: {area}
 📚 Kelas: {class}
 📞 Jurulatih: {coach}
@@ -103,29 +109,39 @@ export function renderTemplate(template: string, values: Partial<Record<(typeof 
 }
 
 // Day-before reminder (migration 103). The database fills the fields, so every field is always present:
-// {name} is the parent, or the student when the student is an adult.
-export const REMINDER_PLACEHOLDERS = ['name', 'student', 'date', 'time', 'venue', 'class'] as const
+// {name} is the parent, or the student when the student is an adult. A line whose {address}, {maps} or
+// {reference} is empty is left out (migration 115).
+export const REMINDER_PLACEHOLDERS = ['name', 'student', 'date', 'time', 'venue', 'address', 'maps', 'class', 'reference'] as const
 
 export const DEFAULT_REMINDERS: Record<TemplateLanguage, string> = {
   en: `Hi {name}! A friendly reminder: the free trial class for {student} is tomorrow 🏸
 📅 {date}
 ⏰ {time}
 📍 {venue}
+🏠 {address}
+🧭 {maps}
 📚 {class}
+🔖 Ref: {reference}
 
 Please wear sports attire and covered sports shoes, and bring enough water and a racket if you have one. Need to change or cancel? Just reply here. See you tomorrow!`,
   zh: `您好 {name}！温馨提醒：{student} 的免费试课就在明天 🏸
 📅 {date}
 ⏰ {time}
 📍 {venue}
+🏠 {address}
+🧭 {maps}
 📚 {class}
+🔖 预约编号：{reference}
 
 请穿运动服和包头运动鞋，带足饮用水；有球拍的话请带来。需要更改或取消，直接回复这里即可。明天见！`,
   ms: `Hai {name}! Peringatan: kelas percubaan percuma untuk {student} adalah esok 🏸
 📅 {date}
 ⏰ {time}
 📍 {venue}
+🏠 {address}
+🧭 {maps}
 📚 {class}
+🔖 Rujukan: {reference}
 
 Sila pakai pakaian sukan dan kasut sukan bertutup, bawa air minuman yang cukup dan raket jika ada. Perlu tukar atau batal? Balas sahaja di sini. Jumpa esok!`,
 }

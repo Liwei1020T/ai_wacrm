@@ -122,9 +122,11 @@ export function MessageVolumeCard({ data }: { data: DashboardOverview | null }) 
                 data={timeData}
                 index="label"
                 categories={[incomingLabel, outgoingLabel]}
-                colors={['teal', 'violet']}
+                colors={['court', 'quiet']}
                 type="stacked"
                 yAxisWidth={36}
+                // Message counts are whole numbers; no 0.5 or 1.5 gridlines.
+                allowDecimals={false}
                 legendPosition="right"
                 valueFormatter={(v) => format.number(v)}
               />
@@ -134,7 +136,7 @@ export function MessageVolumeCard({ data }: { data: DashboardOverview | null }) 
                 data={hoursData}
                 index="label"
                 categories={[averageLabel]}
-                colors={['teal']}
+                colors={['court']}
                 yAxisWidth={36}
                 showLegend={false}
                 valueFormatter={(v) => format.number(v, { maximumFractionDigits: 1 })}

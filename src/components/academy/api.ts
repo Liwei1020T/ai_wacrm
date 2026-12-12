@@ -1,7 +1,9 @@
 import { toast } from 'sonner'
 
 /** JSON request that surfaces the server's message; resolves null on failure. */
-export async function api<T = Record<string, unknown>>(url: string, method = 'GET', body?: unknown): Promise<T | null> {
+/** onError replaces the toast, for forms that show the message next to their fields. */
+export async function api<T = Record<string, unknown>>(url: string, method = 'GET', body?: unknown,
+  onError: (message: string) => void = message => toast.error(message)): Promise<T | null> {
   try {
     const response = await fetch(url, {
       method,
@@ -10,18 +12,22 @@ export async function api<T = Record<string, unknown>>(url: string, method = 'GE
     })
     const data = await response.json().catch(() => ({}))
     if (!response.ok) {
-      toast.error(data.error ?? 'Request failed')
+      onError(data.error ?? 'Request failed')
       return null
     }
     return data as T
   } catch {
-    toast.error('Network error')
+    onError('Network error')
     return null
   }
 }
 
+/** One look for every block on the Trials page: a card with a titled header strip. */
+export const PANEL_CLASS = 'rounded-lg border border-border bg-card'
+export const PANEL_HEADER_CLASS = 'flex flex-wrap items-center gap-2 border-b border-border px-4 py-3'
+
 export const FIELD_CLASS =
-  'h-9 w-full rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-primary'
+  'h-9 w-full rounded-lg border border-input bg-card px-2.5 text-sm text-foreground outline-none focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-primary'
 
 export const malaysiaTime = (iso: string) => new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Kuala_Lumpur', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit',

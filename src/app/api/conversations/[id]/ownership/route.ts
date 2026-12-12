@@ -3,10 +3,11 @@ import { isUuid } from '@/lib/api/v1/pagination'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { supabaseAdmin } from '@/lib/flows/admin-client'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
+import { claimIfUnassigned, releaseOwn } from '@/lib/inbox/handler'
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { accountId, userId } = await requireRole('admin')
+    const { supabase, accountId, userId } = await requireRole('admin')
     const limit = checkRateLimit(`conversation-ownership:${userId}`, RATE_LIMITS.adminAction)
     if (!limit.success) return rateLimitResponse(limit)
 
@@ -48,6 +49,8 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       console.error('[conversation-ownership] command failed', error.code)
       return NextResponse.json({ error: 'Could not change ownership' }, { status: 500 })
     }
+    if (mode === 'HUMAN') await claimIfUnassigned(supabase, id, userId)
+    else if (mode === 'AI' || resolve === 'AI') await releaseOwn(supabase, id, userId)
     return NextResponse.json(data)
   } catch (error) {
     return toErrorResponse(error)

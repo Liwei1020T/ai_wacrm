@@ -399,3 +399,7 @@ broadcasts, and outbound webhooks — the full scope of
 [#245](https://github.com/ArnasDon/wacrm/issues/245). Future ideas
 (deals/pipelines, templates, flows, a delivery queue for webhooks) are
 not yet scheduled.
+
+### Downloading chat attachments
+
+A message's `media_url` may be a relative CRM attachment path. Resolve that path against the CRM base URL and send the same `Authorization: Bearer …` header with a key that has `messages:read`. The CRM only serves stored attachments linked to messages in the key's account. Keep these requests authenticated even when displaying previously stored messages.

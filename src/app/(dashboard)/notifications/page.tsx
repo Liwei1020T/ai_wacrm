@@ -197,12 +197,11 @@ export default function NotificationsPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-foreground">{t("title")}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             {t("description")}
           </p>
         </div>
-        <Button
+        {notifications.length > 0 && <Button
           variant="outline"
           size="sm"
           disabled={unreadIds.length === 0 || markingAll}
@@ -214,13 +213,13 @@ export default function NotificationsPage() {
             <CheckCheck className="h-4 w-4" />
           )}
           {t("markAllRead")}
-        </Button>
+        </Button>}
       </div>
 
       {notifications.length === 0 ? (
         <div className="flex h-48 flex-col items-center justify-center rounded-xl border border-dashed border-border bg-muted/40">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
-            <Bell className="h-6 w-6 text-primary" />
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-muted">
+            <Bell className="h-6 w-6 text-muted-foreground" />
           </div>
           <p className="mt-3 text-sm font-medium text-foreground">
             {t("emptyTitle")}

@@ -4,6 +4,8 @@ import { wahaChatAllowed } from './waha-guard.ts'
 
 // groups: only the coach-notice sender may post to a group; customer replies never can.
 type Options = { allow?: string; humanize?: boolean; groups?: boolean }
+/** `data` is base64. `image` shows as a picture in WhatsApp; everything else arrives as a file. */
+export type WahaFile = { image: boolean; mimetype: string; filename: string; data: string }
 let lastSendAt = 0 // shortcut: per process, enough for one worker; use a DB clock for several workers
 
 export function createWahaTextSender(baseUrl: string, apiKey: string, request = fetch, { allow, humanize = true, groups = false }: Options = {}) {
@@ -15,8 +17,10 @@ export function createWahaTextSender(baseUrl: string, apiKey: string, request = 
   return async (
     session: string, chatId: string, text: string, signal: AbortSignal,
     stillWanted: () => Promise<boolean> = async () => true,
+    file?: WahaFile, // then `text` is its caption and may be empty
+    waitedMs = 0, // how long the customer has already waited for this answer
   ): Promise<SendOutcome> => {
-    if (!session.trim() || !(/^\d+@(c\.us|lid)$/.test(chatId) || (groups && /^\d+(-\d+)?@g\.us$/.test(chatId))) || !text.trim() || !wahaChatAllowed(chatId, allow)) {
+    if (!session.trim() || !(/^\d+@(c\.us|lid)$/.test(chatId) || (groups && /^\d+(-\d+)?@g\.us$/.test(chatId))) || !(text.trim() || file) || !wahaChatAllowed(chatId, allow)) {
       return { status: 'FAILED' }
     }
 
@@ -25,7 +29,8 @@ export function createWahaTextSender(baseUrl: string, apiKey: string, request = 
       if (humanize) {
         // Instant, evenly spaced replies look automated; show typing and keep a gap between sends.
         // The slot is reserved before waiting so concurrent senders in this process queue up.
-        const typingMs = Math.min(1500 + text.length * 40, 8000) + Math.random() * 1500
+        // The time spent thinking up the answer counts as typing it (the customer saw "typing…" all along).
+        const typingMs = Math.max(700, Math.min(1500 + text.length * 40, 8000) - waitedMs) + Math.random() * 800
         const startAt = Math.max(Date.now(), lastSendAt + 5000 + Math.random() * 4000)
         lastSendAt = startAt + typingMs
         if (startAt > Date.now()) await sleep(startAt - Date.now(), undefined, { signal })
@@ -41,12 +46,16 @@ export function createWahaTextSender(baseUrl: string, apiKey: string, request = 
       // The owner may have taken over while we waited.
       if (!await stillWanted()) return { status: 'FAILED' }
       requested = true
-      const response = await request(endpoint, {
+      const target = file ? new URL(file.image ? '/api/sendImage' : '/api/sendFile', baseUrl) : endpoint
+      const content = file
+        ? { file: { mimetype: file.mimetype, filename: file.filename, data: file.data }, caption: text.trim() || undefined }
+        : { text, linkPreview: false }
+      const response = await request(target, {
         method: 'POST',
         redirect: 'error',
         signal,
         headers: { 'X-Api-Key': apiKey, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session, chatId, text, linkPreview: false }),
+        body: JSON.stringify({ session, chatId, ...content }),
       })
       if ([400, 401, 403, 404, 422].includes(response.status)) return { status: 'FAILED' }
       if (!response.ok) return { status: 'UNKNOWN' }

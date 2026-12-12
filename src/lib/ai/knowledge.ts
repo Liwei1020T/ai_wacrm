@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { AiConfig } from './types'
 import { chunkText } from './chunk'
 import { embedTexts, toVectorLiteral } from './embeddings'
+import { wholeKnowledge } from './knowledge-search'
 
 // ============================================================
 // Knowledge base: ingest (chunk + optionally embed) and hybrid
@@ -14,7 +15,6 @@ export interface IngestResult {
   embedError: unknown
 }
 
-const CHUNK_DELETE_BATCH = 100
 
 export interface MatchRow {
   id: string
@@ -49,38 +49,29 @@ export async function ingestDocument(
     }
   }
 
-  const { data: previousChunks, error: listErr } = await db
-    .from('ai_knowledge_chunks')
-    .select('id')
-    .eq('document_id', documentId)
-  if (listErr) throw listErr
-
-  if (chunks.length > 0) {
-    const rows = chunks.map((content, i) => ({
-      document_id: documentId,
-      account_id: accountId,
-      chunk_index: i,
-      content,
+  const { data: replaced, error } = await db.rpc('replace_knowledge_chunks', {
+    p_account_id: accountId,
+    p_document_id: documentId,
+    p_content: content,
+    p_chunks: chunks.map((piece, i) => ({
+      content: piece,
       embedding: embeddings ? toVectorLiteral(embeddings[i]) : null,
-    }))
-    const { error: insErr } = await db.from('ai_knowledge_chunks').insert(rows)
-    if (insErr) throw insErr
+    })),
+    p_keyword_only: embedError !== null,
+  })
+  if (error) {
+    await db.from('ai_knowledge_documents').update({ index_state: 'FAILED' })
+      .eq('id', documentId).eq('account_id', accountId).eq('content', content).eq('index_state', 'PENDING')
+    throw error
   }
-
-  const previousIds = (previousChunks ?? []).map((row: { id: string }) => row.id)
-  for (let i = 0; i < previousIds.length; i += CHUNK_DELETE_BATCH) {
-    const { error: delErr } = await db
-      .from('ai_knowledge_chunks')
-      .delete()
-      .in('id', previousIds.slice(i, i + CHUNK_DELETE_BATCH))
-    if (delErr) throw delErr
-  }
+  if (!replaced) throw new Error('Document changed while indexing')
 
   return { keywordOnly: embedError !== null, embedError }
 }
 
 /**
- * Retrieve up to `k` knowledge excerpts relevant to `queryText`.
+ * Retrieve knowledge excerpts for `queryText`: the whole knowledge base when it is small,
+ * otherwise up to `k` relevant ones.
  *
  * Semantic-primary when an embeddings key is configured (embed the
  * query → cosine-nearest chunks), then topped up with lexical full-text
@@ -109,19 +100,9 @@ export async function retrieveKnowledgeChunks(
   const query = queryText.trim()
   if (!query || k <= 0) return []
 
-  // Skip everything when the account has no knowledge base — otherwise
-  // every draft / auto-reply would pay for a query embedding + two RPCs
-  // just to get []. One cheap indexed COUNT (head, no rows) instead of a
-  // paid embeddings call on the hot path.
-  try {
-    const { count, error } = await db
-      .from('ai_knowledge_chunks')
-      .select('id', { count: 'exact', head: true })
-      .eq('account_id', accountId)
-    if (error || !count) return []
-  } catch {
-    return []
-  }
+  // A small (or empty) knowledge base is returned whole: no search and no paid embedding call.
+  const whole = await wholeKnowledge(db, accountId)
+  if (whole) return whole
 
   const picked = new Map<string, MatchRow>() // id → row, preserves order
 

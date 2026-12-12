@@ -66,8 +66,8 @@ const HEADER_FORMATS: HeaderFormat[] = ['none', 'text', 'image', 'video', 'docum
 
 const categoryColors: Record<string, string> = {
   Marketing: 'bg-purple-600/20 text-purple-400 border-purple-600/30',
-  Utility: 'bg-blue-600/20 text-blue-400 border-blue-600/30',
-  Authentication: 'bg-amber-600/20 text-amber-400 border-amber-600/30',
+  Utility: 'bg-blue-600/20 text-blue-700 border-blue-600/30',
+  Authentication: 'bg-amber-600/20 text-amber-700 border-amber-600/30',
 };
 
 interface TemplateFormData {
@@ -580,10 +580,10 @@ export function TemplateManager() {
                         <span
                           className={`text-[11px] uppercase font-medium ${
                             template.quality_score === 'GREEN'
-                              ? 'text-emerald-400'
+                              ? 'text-emerald-700'
                               : template.quality_score === 'YELLOW'
-                                ? 'text-yellow-400'
-                                : 'text-red-400'
+                                ? 'text-yellow-700'
+                                : 'text-red-700'
                           }`}
                           title={t('qualityScoreTitle')}
                         >
@@ -600,7 +600,7 @@ export function TemplateManager() {
                       </p>
                     )}
                     {(template.rejection_reason || template.submission_error) && (
-                      <div className="flex items-start gap-1.5 text-xs text-red-400 bg-red-950/20 border border-red-900/40 rounded px-2 py-1.5">
+                      <div className="flex items-start gap-1.5 text-xs text-red-700 bg-red-50 border border-red-900/40 rounded px-2 py-1.5">
                         <AlertCircle className="size-3.5 mt-0.5 shrink-0" />
                         <span>
                           {template.rejection_reason || template.submission_error}
@@ -650,7 +650,7 @@ export function TemplateManager() {
                           ? t('deleteMetaLocallyTitle')
                           : t('deleteLocallyTitle')
                       }
-                      className="text-muted-foreground hover:text-red-400 hover:bg-red-950/30 h-8 w-8"
+                      className="text-muted-foreground hover:text-red-700 hover:bg-red-50 h-8 w-8"
                     >
                       {deletingId === template.id ? (
                         <Loader2 className="size-4 animate-spin" />
@@ -689,7 +689,7 @@ export function TemplateManager() {
           </DialogHeader>
 
           {form.category === 'Authentication' && (
-            <div className="flex items-start gap-2 rounded border border-amber-700/40 bg-amber-950/30 px-3 py-2 text-xs text-amber-300">
+            <div className="flex items-start gap-2 rounded border border-amber-700/40 bg-amber-50 px-3 py-2 text-xs text-amber-700">
               <AlertCircle className="size-4 mt-0.5 shrink-0" />
               <p>{t.rich('authWarning', { bold: (chunks) => <strong>{chunks}</strong> })}</p>
             </div>
@@ -726,7 +726,7 @@ export function TemplateManager() {
                   disabled={categoryLocked}
                 >
                   <SelectTrigger aria-label={t('category')} className="w-full bg-muted border-border text-foreground">
-                    <SelectValue />
+                    <SelectValue>{categoryLabel(form.category)}</SelectValue>
                   </SelectTrigger>
                   <SelectContent className="bg-popover border-border">
                     {CATEGORIES.map((cat) => (
@@ -792,7 +792,7 @@ export function TemplateManager() {
                 }
               >
                 <SelectTrigger aria-label={t('header')} className="w-full bg-muted border-border text-foreground">
-                  <SelectValue />
+                  <SelectValue>{t(({ none: 'headerNone', text: 'headerText', image: 'headerImage', video: 'headerVideo', document: 'headerDocument' } as const)[form.header_format])}</SelectValue>
                 </SelectTrigger>
                 <SelectContent className="bg-popover border-border">
                   {HEADER_FORMATS.map((type) => (
@@ -1000,7 +1000,7 @@ export function TemplateManager() {
                           }}
                         >
                           <SelectTrigger aria-label={t('buttons')} className="w-40 bg-muted border-border text-foreground h-8 text-xs">
-                            <SelectValue />
+                            <SelectValue>{t(({ QUICK_REPLY: 'btnQuickReply', URL: 'btnUrl', PHONE_NUMBER: 'btnPhone', COPY_CODE: 'btnCopyCode' } as const)[btn.type])}</SelectValue>
                           </SelectTrigger>
                           <SelectContent className="bg-popover border-border">
                             <SelectItem
@@ -1043,7 +1043,7 @@ export function TemplateManager() {
                           variant="ghost"
                           size="icon"
                           onClick={() => removeButton(i)}
-                          className="text-muted-foreground hover:text-red-400 hover:bg-red-950/30 size-7"
+                          className="text-muted-foreground hover:text-red-700 hover:bg-red-50 size-7"
                         >
                           <X className="size-3.5" />
                         </Button>

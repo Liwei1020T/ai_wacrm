@@ -14,6 +14,19 @@
 export type ColorUtility = "bg" | "stroke" | "fill" | "text"
 
 export const chartColors = {
+  // Art Sport: the series that matters takes the accent, anything beside it a quiet neutral.
+  court: {
+    bg: "bg-primary",
+    stroke: "stroke-primary",
+    fill: "fill-primary",
+    text: "text-primary",
+  },
+  quiet: {
+    bg: "bg-foreground/20",
+    stroke: "stroke-foreground/20",
+    fill: "fill-foreground/20",
+    text: "text-muted-foreground",
+  },
   blue: {
     bg: "bg-blue-500",
     stroke: "stroke-blue-500",

@@ -148,7 +148,7 @@ export async function POST(request: Request) {
     }
 
     try {
-      validateTemplatePayload(payload)
+      validateTemplatePayload(payload, accountId)
     } catch (e) {
       return NextResponse.json(
         { error: e instanceof Error ? e.message : t('templates.validationFailed') },
@@ -220,7 +220,7 @@ export async function POST(request: Request) {
       // an actionable message (missing META_APP_ID, unreachable URL,
       // wrong type/size).
       try {
-        await ensureMediaHeaderHandle(payload, accessToken)
+        await ensureMediaHeaderHandle(payload, accessToken, { storage: supabase.storage, accountId })
       } catch (e) {
         return NextResponse.json(
           { error: e instanceof Error ? e.message : t('templates.headerUploadFailed') },

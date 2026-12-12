@@ -24,11 +24,13 @@ on:
     # "expected", which blocks every PR that doesn't touch SQL.
     paths:
       - 'supabase/**'
+      - 'scripts/verify-clean-migrations.sh'
       - '.github/workflows/migrations.yml'
   push:
-    branches: [main]
+    branches: [main, artsport/v4]
     paths:
       - 'supabase/**'
+      - 'scripts/verify-clean-migrations.sh'
       - '.github/workflows/migrations.yml'
 
 concurrency:
@@ -63,9 +65,5 @@ jobs:
       - name: Replay every migration from scratch
         run: supabase db reset --local --no-seed
 
-      # A migration can apply "successfully" and still do nothing —
-      # every DDL statement here is IF NOT EXISTS-guarded, which turns a
-      # typo'd object name into a silent no-op. Assert the outcome, not
-      # just the absence of an error.
-      - name: Verify the resulting schema
-        run: supabase db query --local --file supabase/ci/verify-schema.sql
+      - name: Verify schema, business behavior and concurrency
+        run: sh scripts/verify-clean-migrations.sh --supabase-ci

@@ -1,3 +1,4 @@
+import { chatMediaPath, chatMediaUrl, isChatMediaReference, signedChatMediaUrl } from "@/lib/media/chat-media";
 // ============================================================
 // Outbound message send — the core that both the dashboard's
 // `/api/whatsapp/send` route and the public `/api/v1/messages`
@@ -251,7 +252,7 @@ export async function sendMessageToConversation(
   // contact later gets a phone number that Meta could also reach.
   if (contact) {
     const waha = await sendManualWaha({
-      accountId, contactId: contact.id, messageType, text: contentText, beforeSend,
+      accountId, contactId: contact.id, messageType, text: contentText, mediaUrl, filename, beforeSend,
     });
     if (waha.kind === 'error') {
       throw new SendMessageError('waha_error', waha.message, waha.status);
@@ -261,7 +262,8 @@ export async function sendMessageToConversation(
         .from('messages')
         .insert({
           conversation_id: conversationId, sender_type: 'agent', sender_id: senderId ?? null,
-          content_type: 'text', content_text: contentText, message_id: waha.providerMessageId, status: 'sent',
+          content_type: messageType, content_text: contentText || null, media_url: waha.mediaUrl,
+          message_id: waha.providerMessageId, status: 'sent',
         })
         .select()
         .single();
@@ -269,7 +271,7 @@ export async function sendMessageToConversation(
         throw new SendMessageError('db_error', 'Message sent but failed to save to DB', 500);
       }
       await db.from('conversations')
-        .update({ last_message_text: contentText, last_message_at: new Date().toISOString() })
+        .update({ last_message_text: contentText || `[${messageType}]`, last_message_at: new Date().toISOString() })
         .eq('id', conversationId);
       return { messageId: record.id, whatsappMessageId: waha.providerMessageId };
     }
@@ -373,6 +375,20 @@ export async function sendMessageToConversation(
     sendLanguage = resolved.language;
   }
 
+  let providerMediaUrl = mediaUrl;
+  let storedMediaUrl = mediaUrl;
+  if (isMediaKind && mediaUrl && isChatMediaReference(mediaUrl)) {
+    const path = chatMediaPath(mediaUrl, accountId);
+    if (!path) throw new SendMessageError('bad_request', 'Invalid chat attachment', 400);
+    const signed = await signedChatMediaUrl(db.storage, path);
+    if (!signed) throw new SendMessageError('bad_request', 'Chat attachment is not available', 400);
+    providerMediaUrl = signed;
+    storedMediaUrl = chatMediaUrl(path);
+  }
+
+  const templateMediaUrl = templateHeaderMediaUrl(templateRow, templateMessageParams);
+  const templateMediaPath = templateMediaUrl && chatMediaPath(templateMediaUrl, accountId);
+
   const attempt = async (phone: string): Promise<string> => {
     if (messageType === 'template') {
       const result = await sendTemplateMessage({
@@ -382,6 +398,7 @@ export async function sendMessageToConversation(
         templateName: templateName!,
         language: sendLanguage,
         template: templateRow ?? undefined,
+        attachment: { storage: db.storage, accountId },
         messageParams: templateMessageParams ?? undefined,
         params: templateParams || [],
         contextMessageId,
@@ -394,7 +411,7 @@ export async function sendMessageToConversation(
         accessToken,
         to: phone,
         kind: messageType as MediaKind,
-        link: mediaUrl!,
+        link: providerMediaUrl!,
         caption: contentText || undefined,
         filename: filename || undefined,
         contextMessageId,
@@ -519,8 +536,8 @@ export async function sendMessageToConversation(
       content_text: persistedText,
       media_url:
         messageType === 'template'
-          ? templateHeaderMediaUrl(templateRow, templateMessageParams)
-          : mediaUrl || null,
+          ? (templateMediaPath ? chatMediaUrl(templateMediaPath) : templateMediaUrl)
+          : storedMediaUrl || null,
       template_name: templateName || null,
       interactive_payload:
         messageType === 'interactive' ? interactivePayload : null,

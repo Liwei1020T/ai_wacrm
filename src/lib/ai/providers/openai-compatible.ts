@@ -1,3 +1,4 @@
+import { publicAddressOptions } from "@/lib/webhooks/public-address-dispatcher"
 import { AiError, type ProviderResult } from '../types'
 import { MAX_OUTPUT_TOKENS } from '../defaults'
 import {
@@ -95,10 +96,11 @@ export async function generateOpenAiCompatible(
   const { apiKey, model, systemPrompt, messages, timeoutMs, baseUrl } = args
   const endpoint = normalizeOpenAiCompatibleBaseUrl(baseUrl ?? '')
 
+  const privateHosts = allowedPrivateHosts()
   let deliverable = false
   try {
     deliverable = await isDeliverableUrl(endpoint, {
-      allowPrivateHosts: allowedPrivateHosts(),
+      allowPrivateHosts: privateHosts,
     })
   } catch {
     deliverable = false
@@ -114,6 +116,7 @@ export async function generateOpenAiCompatible(
   let res: Response
   try {
     res = await fetch(endpoint, {
+      ...(privateHosts.has(normalizeHost(new URL(endpoint).hostname)) ? {} : publicAddressOptions),
       method: 'POST',
       redirect: 'manual',
       headers: {

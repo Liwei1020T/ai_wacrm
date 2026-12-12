@@ -1,9 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { answerNextTestQuestion } from './test-question-worker'
+import { buildConversationContext } from './context'
+
+vi.mock('./context.ts', () => ({ buildConversationContext: vi.fn() }))
 
 const context = { accountId: 'acc', today: '2026-12-10', phone: null, memory: null, students: [], bookings: [], draft: null,
-  sessions: [{ id: 's1', coach: { name: 'Coach Mei', phone: '+60100000003' } }], pricing: [] }
+  sessions: [{ id: 's1', startAt: '2099-01-03T01:00:00Z', endAt: '2099-01-03T03:00:00Z', coach: { name: 'Coach Mei', phone: '+60100000003' } }], pricing: [] }
 const answers: Record<string, { data?: unknown; error?: unknown }> = {}
 const rpc = vi.fn((name: string, _args?: unknown) =>
   name === 'claim_ai_test_question' ? { maybeSingle: async () => answers[name] } : Promise.resolve(answers[name]))
@@ -57,5 +60,27 @@ describe('test question worker', () => {
     await answerNextTestQuestion(db, generate)
     expect(generate).toHaveBeenCalledTimes(2)
     expect(finish()).toMatchObject({ p_reply: null, p_handoff: null })
+  })
+
+  it('drafts an Inbox reply from that chat, telling the model a person will send it', async () => {
+    answers.claim_ai_test_question = { data: { id: 'q2', account_id: 'acc', question: 'Inbox draft', conversation_id: 'chat' } }
+    answers.get_agent_context = { data: context }
+    vi.mocked(buildConversationContext).mockResolvedValue([{ role: 'user', content: 'What should we bring?' }, { role: 'assistant', content: 'One moment' }])
+    const generate = vi.fn(async () => ({ reply: 'Bring a racket.', intent: 'ENQUIRY', language: 'en', action: { type: 'NONE' } }))
+    await answerNextTestQuestion(db, generate)
+    expect(rpc).toHaveBeenCalledWith('get_agent_context', { p_conversation_id: 'chat' })
+    const [input] = generate.mock.calls[0] as unknown as [{ messages: unknown[]; business: Record<string, unknown> }]
+    expect(input.messages).toHaveLength(2)
+    expect(input.business.staffIsReplying).toBe(true)
+    expect(finish()).toMatchObject({ p_id: 'q2', p_reply: 'Bring a racket.' })
+  })
+
+  it('never reads a chat of another account', async () => {
+    answers.claim_ai_test_question = { data: { id: 'q3', account_id: 'other', question: 'Inbox draft', conversation_id: 'chat' } }
+    answers.get_agent_context = { data: context }
+    const generate = vi.fn()
+    await answerNextTestQuestion(db, generate)
+    expect(generate).not.toHaveBeenCalled()
+    expect(finish()).toMatchObject({ p_id: 'q3', p_reply: null, p_handoff: null })
   })
 })

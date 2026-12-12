@@ -5,13 +5,14 @@ import { useFormatter, useTranslations } from 'next-intl'
 import {
   compare,
   ratio,
-  seriesValues,
   type DashboardOverview,
 } from '@/lib/dashboard/overview'
 import type { TrialStats } from '@/lib/dashboard/trials'
 import { KpiTile, KpiTileSkeleton, TargetBar } from './kpi-tile'
-import { Sparkline } from './sparkline'
 import { useFormatDuration } from './use-format-duration'
+
+// Wide screens: three conversation tiles, then the two trial tiles at half width each.
+const GRID = 'grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6 lg:[&>*]:col-span-2 lg:[&>*:nth-child(n+4)]:col-span-3'
 
 export function KpiRow({
   data,
@@ -26,7 +27,7 @@ export function KpiRow({
 
   if (!data) {
     return (
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      <div className={GRID}>
         {Array.from({ length: 5 }).map((_, i) => (
           <KpiTileSkeleton key={i} />
         ))}
@@ -34,20 +35,20 @@ export function KpiRow({
     )
   }
 
-  const { kpis, replies, volume } = data
+  const { kpis, replies } = data
   const comparisonLabel = t(`vsPrevious.${data.days}`)
   const noShowRate = trials ? ratio(trials.noShow, trials.finished) : null
   const percent = (v: number) => format.number(v, { style: 'percent', maximumFractionDigits: 0 })
 
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+    <div className={GRID}>
       <KpiTile
         title={t('newConversations')}
         info={t('newConversationsInfo')}
         value={format.number(kpis.newConversations)}
         change={compare(kpis.newConversations, kpis.newConversationsPrevious)}
         comparisonLabel={comparisonLabel}
-        footer={<Sparkline values={seriesValues(volume.series, 'newConversations')} />}
+        footer={null}
       />
       <KpiTile
         title={t('medianReply')}
@@ -63,7 +64,7 @@ export function KpiRow({
         value={format.number(kpis.resolved)}
         change={compare(kpis.resolved, kpis.resolvedPrevious)}
         comparisonLabel={comparisonLabel}
-        footer={<Sparkline values={seriesValues(volume.series, 'resolved')} />}
+        footer={null}
       />
       <KpiTile
         title={t('trialsBooked')}

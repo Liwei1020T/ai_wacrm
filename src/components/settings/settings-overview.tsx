@@ -6,15 +6,14 @@ import { useTranslations } from 'next-intl';
 
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
-import { useTheme } from '@/hooks/use-theme';
-import { CURRENCIES } from '@/lib/currency';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 
 import { SECTION_META, type SettingsSection } from './settings-sections';
-import { SettingsChip, StatusDot } from './settings-chip';
-import { ROLE_META } from './role-meta';
+import { StatusDot } from './settings-chip';
+import { useWhatsAppHealth } from '@/components/dashboard/whatsapp-health-chip';
+import { META_ENABLED } from '@/lib/features';
 
 interface OverviewCounts {
   members: number | null;
@@ -35,13 +34,11 @@ export function SettingsOverview({
 }: {
   onSelect: (section: SettingsSection) => void;
 }) {
-  const { user, profile, accountId, accountRole, defaultCurrency, canManageMembers } =
+  const { user, profile, accountId, accountRole, canManageMembers } =
     useAuth();
-  const { mode, theme } = useTheme();
   const t = useTranslations('Settings.overview');
   const tRoles = useTranslations('Settings.roles');
   const tSections = useTranslations('Settings.sections');
-  const tAppearance = useTranslations('Settings.appearance');
 
   const [counts, setCounts] = useState<OverviewCounts | null>(null);
   const [countsLoading, setCountsLoading] = useState(true);
@@ -51,6 +48,9 @@ export function SettingsOverview({
   // from blanking the rest of the landing.
   const [whatsapp, setWhatsapp] = useState<WhatsAppStatus | null>(null);
   const [whatsappLoading, setWhatsappLoading] = useState(true);
+  // Art Sport runs on WAHA when Meta is not set up; that session lives under Academy → WAHA connections.
+  const health = useWhatsAppHealth();
+  const wahaLive = health?.provider === 'WAHA' && health.state === 'connected';
 
   useEffect(() => {
     if (!user || !accountId) return;
@@ -143,12 +143,7 @@ export function SettingsOverview({
 
   const displayName = profile?.full_name || profile?.email || t('yourAccount');
   const initial = (profile?.full_name || profile?.email || 'U').charAt(0).toUpperCase();
-  const roleMeta = accountRole ? ROLE_META[accountRole] : null;
-  const RoleIcon = roleMeta?.icon;
 
-  const currencyLabel =
-    CURRENCIES.find((c) => c.code === defaultCurrency)?.label ?? defaultCurrency;
-  const themeName = tAppearance(`themes.${theme}.name`);
 
   // Per-tile loading + subtitle. `null` counts render as a graceful
   // fallback so a single failed query never blanks a tile.
@@ -160,8 +155,14 @@ export function SettingsOverview({
     {
       section: 'whatsapp',
       loading: whatsappLoading,
-      subtitle: !whatsapp?.configured ? (
-        t('notSetup')
+      subtitle: !META_ENABLED || !whatsapp?.configured ? (
+        wahaLive ? (
+          <>
+            <StatusDot tone="ok" /> {t('wahaConnected')}
+          </>
+        ) : (
+          t(META_ENABLED ? 'notSetup' : 'needsReconnecting')
+        )
       ) : whatsapp.connected ? (
         <>
           <StatusDot tone="ok" /> {t('connected')}
@@ -197,11 +198,6 @@ export function SettingsOverview({
             }`,
     },
     {
-      section: 'deals',
-      loading: false,
-      subtitle: `${defaultCurrency} — ${currencyLabel}`,
-    },
-    {
       section: 'fields',
       loading: countsLoading,
       subtitle:
@@ -211,12 +207,7 @@ export function SettingsOverview({
               count: counts?.customFields ?? 0,
             })}`,
     },
-    {
-      section: 'appearance',
-      loading: false,
-      subtitle: t('appearance', { mode: tAppearance(`modes.${mode}`), theme: themeName }),
-    },
-  ];
+  ].filter((tile) => META_ENABLED || tile.section !== 'templates') as typeof tiles;
 
   return (
     <section className="animate-in fade-in-50 duration-200">
@@ -234,18 +225,12 @@ export function SettingsOverview({
           <div className="truncate text-base font-semibold text-foreground">
             {displayName}
           </div>
-          {profile?.email ? (
-            <div className="truncate text-sm text-muted-foreground">
-              {profile.email}
-            </div>
-          ) : null}
+          <div className="truncate text-sm text-muted-foreground">
+            {[profile?.email && profile.email !== displayName ? profile.email : null, accountRole ? tRoles(accountRole) : null]
+              .filter(Boolean)
+              .join(' · ')}
+          </div>
         </div>
-        {roleMeta && RoleIcon ? (
-          <SettingsChip variant={roleMeta.variant}>
-            <RoleIcon />
-            {tRoles(accountRole!)}
-          </SettingsChip>
-        ) : null}
       </Card>
 
       {/* Status tiles */}

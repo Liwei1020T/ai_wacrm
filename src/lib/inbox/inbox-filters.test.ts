@@ -93,3 +93,31 @@ describe("applyInboxFilter", () => {
     expect(list.map((c) => c.id)).toEqual(before);
   });
 });
+
+describe("staff filter", () => {
+  it("lists open chats a person is handling, not AI or closed ones", () => {
+    const list = [
+      conv("human", { handling_mode: "HUMAN" }),
+      conv("ai", { handling_mode: "AI" }),
+      conv("done", { handling_mode: "HUMAN", status: "closed" }),
+    ];
+    expect(applyInboxFilter(list, "staff", NOW).map((c) => c.id)).toEqual(["human"]);
+  });
+});
+
+describe("needs staff and WAHA", () => {
+  it("lists only open chats the AI handed over", () => {
+    const list = [
+      conv("handed", { handling_mode: "HUMAN", handoff_reason: "AGENT_REQUEST" }),
+      conv("taken", { handling_mode: "HUMAN", handoff_reason: null }),
+      conv("closed", { handling_mode: "HUMAN", handoff_reason: "AGENT_REQUEST", status: "closed" }),
+    ];
+    expect(applyInboxFilter(list, "needs_staff", NOW).map((c) => c.id)).toEqual(["handed"]);
+  });
+
+  it("leaves WAHA chats out of the 24-hour filter", () => {
+    const closing = new Date(NOW - 23 * 60 * 60 * 1000).toISOString();
+    const list = ["meta", "waha"].map((id) => conv(id, { contact_id: id, last_inbound_at: closing }));
+    expect(applyInboxFilter(list, "expiring", NOW, new Set(["waha"])).map((c) => c.id)).toEqual(["meta"]);
+  });
+});

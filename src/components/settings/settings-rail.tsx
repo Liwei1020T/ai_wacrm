@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef } from 'react';
 import { useTranslations } from 'next-intl';
+import { META_ENABLED } from '@/lib/features';
 
 import { cn } from '@/lib/utils';
 import {
@@ -10,6 +11,7 @@ import {
   SETTINGS_SECTIONS,
   type SettingsSection,
 } from './settings-sections';
+import { scrollFade } from '@/lib/scroll-fade';
 
 // Width at/above which the rail is a vertical column (already in view, so
 // no auto-scroll needed). Mirrors the Tailwind `lg:` breakpoint that
@@ -25,11 +27,9 @@ const RAIL_DESKTOP_MIN_PX = 1024;
 export function SettingsRail({
   active,
   onSelect,
-  hints,
 }: {
   active: SettingsSection;
   onSelect: (section: SettingsSection) => void;
-  hints?: Partial<Record<SettingsSection, ReactNode>>;
 }) {
   const t = useTranslations('Settings');
   const activeRef = useRef<HTMLButtonElement>(null);
@@ -49,15 +49,18 @@ export function SettingsRail({
   return (
     <nav
       aria-label={t('sectionsNav')}
+      onScroll={scrollFade.onScroll}
       className={cn(
-        'flex gap-1 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+        'flex gap-1 overflow-x-auto pb-2 pr-6',
         'border-b border-border',
-        'lg:sticky lg:top-0 lg:flex-col lg:overflow-visible lg:border-b-0 lg:pb-0',
+        'lg:sticky lg:top-0 lg:flex-col lg:overflow-visible lg:border-b-0 lg:pb-0 lg:pr-0 lg:[mask-image:none]',
+        scrollFade.className,
       )}
     >
       {RAIL_GROUPS.map(({ label, group }) => {
         const items = SETTINGS_SECTIONS.filter(
-          (s) => SECTION_META[s].group === group,
+          // Deals is hidden with Pipelines (SPEC §1.2), API keys because nothing uses them; `?tab=` still opens both.
+          (s) => s !== 'deals' && s !== 'api' && (META_ENABLED || s !== 'templates') && SECTION_META[s].group === group,
         );
         return (
           <div
@@ -90,16 +93,6 @@ export function SettingsRail({
                 >
                   <Icon className="size-4 shrink-0" />
                   <span className="flex-1">{t(`sections.${s}`)}</span>
-                  {hints?.[s] != null ? (
-                    <span
-                      className={cn(
-                        'hidden items-center gap-1.5 text-xs lg:inline-flex',
-                        isActive ? 'text-primary' : 'text-muted-foreground',
-                      )}
-                    >
-                      {hints[s]}
-                    </span>
-                  ) : null}
                 </button>
               );
             })}

@@ -5,11 +5,13 @@ import { dispatchNextCoachNotification } from './coach-worker.ts'
 import { processNextConversation } from './conversation-worker.ts'
 import { answerNextTestQuestion } from './test-question-worker.ts'
 import { createKnowledgeSearch } from './knowledge-search.ts'
-import { dispatchNextAiReply } from './outbound-worker.ts'
+import { customerWaitedMs, dispatchNextAiReply } from './outbound-worker.ts'
 import { sendMetaAiReply } from '../whatsapp/meta-ai-send.ts'
 import { sendMetaCoachNotice } from '../whatsapp/meta-coach-send.ts'
 import { createWahaTextSender } from '../whatsapp/waha-send.ts'
 import { createHermesReply } from './hermes-reply.ts'
+import { createTranscriber } from './voice.ts'
+import { createTypingIndicator } from './typing.ts'
 import { DEFAULT_REMINDERS } from './confirmation-template.ts'
 
 async function main() {
@@ -30,6 +32,8 @@ async function main() {
     },
   })
   const reply = createHermesReply(HERMES_API_URL, API_SERVER_KEY)
+  // Without the key, voice messages go to staff as before.
+  const transcribe = process.env.OPENCODE_GO_API_KEY ? createTranscriber(process.env.OPENCODE_GO_API_KEY) : undefined
   const stop = new AbortController()
   process.once('SIGINT', () => stop.abort())
   process.once('SIGTERM', () => stop.abort())
@@ -43,15 +47,20 @@ async function main() {
   const wahaCoach = dispatchEnabled ? createWahaTextSender(WAHA_API_URL!, WAHA_API_KEY!, fetch, { humanize: process.env.WAHA_HUMANIZE !== 'false', groups: true }) : null
 
   const search = createKnowledgeSearch(db, WACRM_INTERNAL_URL, AUTOMATION_CRON_SECRET)
+  // "Typing…" while the answer is worked out; only where replies are really sent, and off with WAHA_HUMANIZE=false.
+  const showTyping = dispatchEnabled && process.env.WAHA_HUMANIZE !== 'false' ? createTypingIndicator(db, WAHA_API_URL!, WAHA_API_KEY!) : undefined
+
+  const CONVERSATION_LOOPS = 4
 
   async function poll(run: () => Promise<string>, name: string, idleMs = 1_000) {
     while (!stop.signal.aborted) {
       try {
-        // Container healthcheck reads this file's age.
-        await writeFile('/tmp/worker-heartbeat', String(Date.now()))
-        if (await run() !== 'idle') continue
-      } catch {
-        console.error(`${name} operation failed`)
+        const outcome = await run()
+        await writeFile(`/tmp/artsport-worker-${name}`, String(Date.now()))
+        if (outcome !== 'idle') continue
+      } catch (error) {
+        // Message only: a stack or cause could carry request bodies.
+        console.error(`${name} operation failed: ${error instanceof Error ? error.message : String(error)}`)
       }
       await delay(idleMs, undefined, { signal: stop.signal }).catch(() => {})
     }
@@ -79,26 +88,27 @@ async function main() {
   }
 
   await Promise.all([
-    poll(() => processNextConversation(db, reply, search), 'Conversation worker'),
-    poll(() => answerNextTestQuestion(db, reply, search), 'Test question worker', 2_000),
-    poll(generateSessions, 'Session generator', 3_600_000),
+    // Several chats are answered at once (a claim skips chats another loop holds). Sending stays one at a time.
+    ...Array.from({ length: CONVERSATION_LOOPS }, () => poll(() => processNextConversation(db, reply, search, transcribe, showTyping), 'conversation')),
+    poll(() => answerNextTestQuestion(db, reply, search), 'test-questions', 2_000),
+    poll(generateSessions, 'sessions', 3_600_000),
     // Queues day-before trial reminders into the reply outbox; the dispatch worker sends them.
     poll(async () => {
       const queued = await db.rpc('queue_trial_reminders', { p_defaults: DEFAULT_REMINDERS })
       if (queued.error) throw queued.error
       return 'idle'
-    }, 'Trial reminders', 300_000),
-    WACRM_INTERNAL_URL && AUTOMATION_CRON_SECRET && poll(replayWebhooks, 'Webhook replay', 15_000),
-    waha && poll(() => dispatchNextAiReply(db, (message, signal, stillWanted) =>
+    }, 'reminders', 300_000),
+    WACRM_INTERNAL_URL && AUTOMATION_CRON_SECRET && poll(replayWebhooks, 'webhook-replay', 15_000),
+    waha && poll(() => dispatchNextAiReply(db, async (message, signal, stillWanted) =>
       message.provider === 'META'
-        ? sendMetaAiReply(db, message, signal)
-        : waha(message.session, message.chatId, message.text, signal, stillWanted)
-    ), 'Dispatch worker'),
+        ? sendMetaAiReply(db, message, signal, stillWanted)
+        : waha(message.session, message.chatId, message.text, signal, stillWanted, undefined, await customerWaitedMs(db, message.conversationId))
+    ), 'dispatch'),
     waha && poll(() => dispatchNextCoachNotification(db, (notice, signal) =>
       notice.provider === 'META'
         ? sendMetaCoachNotice(db, notice, signal)
         : wahaCoach!(notice.waha_session!, notice.chat_id ?? '', notice.body, signal)
-    ), 'Coach notifier'),
+    ), 'coach'),
   ])
 }
 

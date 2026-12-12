@@ -3,12 +3,13 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { buildConversationContext } from './context'
 
 /** Minimal fake matching the query chain in buildConversationContext:
- *  from().select().eq().eq().order().limit() → { data, error }. */
+ *  from().select().eq().in().order().limit() → { data, error }. */
 function fakeDb(rows: unknown[]): SupabaseClient {
   const chain = {
     from: () => chain,
     select: () => chain,
     eq: () => chain,
+    in: () => chain,
     order: () => chain,
     limit: () => Promise.resolve({ data: rows, error: null }),
   }
@@ -49,5 +50,17 @@ describe('buildConversationContext', () => {
       'conv-1',
     )
     expect(out).toEqual([{ role: 'user', content: 'real' }])
+  })
+
+  it('shows a customer attachment as the placeholder only when asked', async () => {
+    const rows = [
+      { sender_type: 'customer', content_type: 'image', content_text: 'is this the court?' },
+      { sender_type: 'agent', content_type: 'document', content_text: null },
+      { sender_type: 'customer', content_type: 'text', content_text: 'hi' },
+    ]
+    expect(await buildConversationContext(fakeDb(rows), 'conv-1', 20, { includeAttachments: true })).toEqual([
+      { role: 'user', content: 'hi' },
+      { role: 'user', content: '[Picture] is this the court?' },
+    ])
   })
 })

@@ -15,7 +15,7 @@ import {
   MapPin,
   LayoutTemplate,
   CornerDownLeft,
-  Sparkles,
+  Bot,
   Reply,
   ExternalLink,
   Phone,
@@ -53,6 +53,10 @@ interface MessageBubbleProps {
    * stays inline and non-clickable.
    */
   onOpenMedia?: (messageId: string) => void;
+  /** Set on a failed text reply that can be put back in the composer. */
+  /** The staff member who sent this reply. */
+  senderName?: string;
+  onResend?: () => void;
 }
 
 /**
@@ -150,11 +154,11 @@ function StatusIcon({
     case "delivered":
       return <CheckCheck className="h-3 w-3 text-muted-foreground" />;
     case "read":
-      return <CheckCheck className="h-3 w-3 text-blue-400" />;
+      return <CheckCheck className="h-3 w-3 text-blue-700" />;
     case "failed":
       return (
         <span className="inline-flex" title={title ?? undefined}>
-          <XCircle className="h-3 w-3 text-red-400" />
+          <XCircle className="h-3 w-3 text-red-700" />
         </span>
       );
     default:
@@ -228,6 +232,12 @@ function MessageContent({
           ) : (
             <MediaUnavailable label={t("audio")} t={t} />
           )}
+          {/* For a customer's voice message: what the AI heard. */}
+          {message.content_text && (
+            <p className="mt-1 whitespace-pre-wrap break-words text-sm">
+              <LinkifyText text={message.content_text} isAgent={isAgent} />
+            </p>
+          )}
         </div>
       );
 
@@ -250,7 +260,7 @@ function MessageContent({
         <div>
           <span
             className={cn(
-              "mb-1 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium",
+              "mb-1 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium",
               isAgent
                 ? "bg-primary-foreground/20 text-primary-foreground"
                 : "bg-primary/20 text-primary",
@@ -276,7 +286,7 @@ function MessageContent({
           {view.footer && (
             <p
               className={cn(
-                "mt-1 break-words text-[11px]",
+                "mt-1 break-words text-xs",
                 isAgent ? "text-primary-foreground/70" : "text-muted-foreground",
               )}
             >
@@ -337,7 +347,7 @@ function MessageContent({
       if (message.sender_type === "customer") {
         return (
           <div className="flex flex-col gap-0.5">
-            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
               <CornerDownLeft className="h-3 w-3" />
               {t("buttonReply")}
             </span>
@@ -379,6 +389,8 @@ export function MessageBubble({
   reactions,
   onToggleReaction,
   onOpenMedia,
+  onResend,
+  senderName,
 }: MessageBubbleProps) {
   const t = useTranslations("Inbox.bubble");
 
@@ -423,22 +435,25 @@ export function MessageBubble({
             isAgent ? "justify-end" : "justify-start",
           )}
         >
+          {senderName && (
+            <span className="max-w-40 truncate text-xs text-primary-foreground/70">{senderName}</span>
+          )}
           {/* AI badge — only on replies the auto-reply bot generated
               (always outbound, so it sits on the primary fill). Lets
               agents tell an AI reply from their own / a Flow's at a
               glance. */}
           {message.ai_generated && (
             <span
-              className="inline-flex items-center gap-0.5 rounded-full bg-primary-foreground/20 px-1.5 py-px text-[11px] font-semibold leading-none text-primary-foreground"
+              className="inline-flex items-center gap-0.5 rounded-full bg-primary-foreground/20 px-1.5 py-px text-xs font-semibold leading-none text-primary-foreground"
               title={t("aiBadgeTitle")}
             >
-              <Sparkles className="h-2.5 w-2.5" />
+              <Bot className="h-2.5 w-2.5" />
               {t("aiBadge")}
             </span>
           )}
           <span
             className={cn(
-              "text-[11px]",
+              "text-xs",
               // Outbound bubbles sit on the primary fill, so the
               // timestamp must read against that (not the neutral
               // foreground) — otherwise it goes low-contrast in light
@@ -453,11 +468,20 @@ export function MessageBubble({
       </div>
       {failure && (
         <p
-          className="mt-0.5 px-1 text-[11px] leading-tight text-muted-foreground"
+          className="mt-0.5 px-1 text-xs leading-tight text-muted-foreground"
           title={failure}
         >
           {t("notDelivered")}: {failure}
         </p>
+      )}
+      {isAgent && onResend && (
+        <button
+          type="button"
+          onClick={onResend}
+          className="mt-0.5 rounded px-1 py-1 text-xs font-medium text-destructive underline underline-offset-2 hover:bg-muted"
+        >
+          {t("editAndResend")}
+        </button>
       )}
       {reactions && reactions.length > 0 && onToggleReaction && (
         <MessageReactions

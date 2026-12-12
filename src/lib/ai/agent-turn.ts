@@ -12,7 +12,7 @@ export interface AgentContext {
   students: { id: string; name: string; age: number; enrolled: boolean }[]
   bookings: { id: string; revision: number; status: string; student: string; sessionId: string; startAt: string; class: string; venue: string }[]
   draft: { action: string; status: string; fields: Record<string, unknown> } | null
-  sessions: { id: string; startAt: string; endAt: string; class: string; minAge: number | null; maxAge: number | null; venue: string; area: string
+  sessions: { id: string; startAt: string; endAt: string; class: string; minAge: number | null; maxAge: number | null; venue: string; area: string; address?: string | null; maps?: string | null
     coach?: { name: string; phone: string | null } | null }[]
   pricing: { class: string; venue: string | null; amount: number; currency: string; cycle: string }[]
   confirmationTemplate?: Partial<Record<Language, string>> | null
@@ -37,6 +37,10 @@ const ACTION_KEYS: Record<string, string[]> = {
 // The model may never announce a result; only a committed transaction does.
 const CLAIMS_SUCCESS = /(booking|trial|class) (is|has been) (now )?(confirmed|booked|cancell?ed|rescheduled)|successfully (booked|cancell?ed|rescheduled)|预约(已)?成功|已(经)?(为您|帮您)?(预约|取消|改期)(成功|好)|tempahan (anda )?(telah )?(berjaya|disahkan|dibatalkan)/i
 
+// A line that could be read as "it is done" may not sit above a summary that still needs a yes, and one
+// asking for the yes would repeat the summary's own last line.
+const SOUNDS_DONE = /\b(booked|confirmed|reserved|cancell?ed|rescheduled|all set|done)\b|已(经)?.{0,8}(预约|报名|取消|改)|(预约|订|报名|取消|改)(好|了|成功)|(dah|sudah|telah) (di)?(book|tempah|batal|tukar|sah)|berjaya|confirm|确认|sahkan/i
+
 type Session = AgentContext['sessions'][number]
 // shortcut: billing_cycle is admin free text; only these common words are translated and anything
 // else stays as typed. Upgrade to per-language cycle names in pricing_plans if admins need others.
@@ -54,7 +58,6 @@ function bookedMessage(language: Language, fields: Record<string, unknown>, s: S
   const template = saved && !templateError(saved) ? saved : DEFAULT_TEMPLATES[language]
   const locale = { en: 'en-GB', zh: 'zh-CN', ms: 'ms-MY' }[language]
   const tz = { timeZone: 'Asia/Kuala_Lumpur' }
-  const clock = (iso: string) => new Intl.DateTimeFormat(locale, { ...tz, hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(iso))
   // Venue-specific plans win over the class-wide ones.
   const own = context.pricing.filter(p => p.class === s.class && p.venue === s.venue)
   const plans = own.length ? own : context.pricing.filter(p => p.class === s.class && !p.venue)
@@ -64,7 +67,7 @@ function bookedMessage(language: Language, fields: Record<string, unknown>, s: S
   return renderTemplate(template, {
     student: str(fields.studentName), age: str(fields.studentAge), parent: str(fields.parentName),
     date: new Intl.DateTimeFormat(locale, { ...tz, weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(s.startAt)),
-    time: `${clock(s.startAt)} – ${clock(s.endAt)}`, venue: s.venue, area: s.area, class: s.class,
+    time: `${ampm(s.startAt)} – ${ampm(s.endAt)}`, venue: s.venue, address: str(s.address), maps: str(s.maps), area: s.area, class: s.class,
     coach: s.coach ? (s.coach.phone ? `${s.coach.name} (${s.coach.phone})` : s.coach.name) : '',
     fee: plans.filter(p => !p.cycle.startsWith('registration')).map(p => `${money(p)} / ${cycleName(language, p.cycle)}`).join('; '),
     registration_fee: reg ? money(reg) : '',
@@ -73,21 +76,21 @@ function bookedMessage(language: Language, fields: Record<string, unknown>, s: S
 
 const TEXT = {
   en: {
-    confirm: 'Please check the details and reply CONFIRM.',
+    confirm: 'Have a quick check, and reply CONFIRM if it all looks right 😊',
     book: 'Free trial summary', move: 'Reschedule summary', cancel: 'Cancellation summary',
     student: 'Student', age: 'Age', parent: 'Parent/guardian', phone: 'Contact', cls: 'Class', venue: 'Venue', when: 'Date and time', coach: 'Coach',
     moved: 'Your trial has been rescheduled.', cancelled: 'Your trial has been cancelled.',
     ageRange: 'That class does not cover this age. Which other class would you like?',
   },
   zh: {
-    confirm: '请核对资料，无误请回复「确认」。',
+    confirm: '麻烦看一下资料对不对，没问题回复「确认」就可以啦 😊',
     book: '免费试课确认', move: '改期确认', cancel: '取消确认',
     student: '学生', age: '年龄', parent: '家长', phone: '联系电话', cls: '班别', venue: '场馆', when: '日期时间', coach: '教练',
     moved: '您的试课已改期。', cancelled: '您的试课已取消。',
     ageRange: '这个班别不适合该年龄，请问想考虑其他班别吗？',
   },
   ms: {
-    confirm: 'Sila semak butiran dan balas SAHKAN.',
+    confirm: 'Tolong semak ya, kalau semua betul balas SAHKAN 😊',
     book: 'Ringkasan kelas percubaan percuma', move: 'Ringkasan tukar jadual', cancel: 'Ringkasan pembatalan',
     student: 'Pelajar', age: 'Umur', parent: 'Ibu bapa/penjaga', phone: 'Telefon', cls: 'Kelas', venue: 'Tempat', when: 'Tarikh dan masa', coach: 'Jurulatih',
     moved: 'Kelas percubaan anda telah ditukar jadual.', cancelled: 'Kelas percubaan anda telah dibatalkan.',
@@ -95,11 +98,27 @@ const TEXT = {
   },
 }
 
+/** Clock time in Malaysia as `9am` or `4:30pm`, in every language (the owner wants am/pm, not 上午/下午). */
+export function ampm(iso: string): string {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kuala_Lumpur', hour: 'numeric', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(new Date(iso))
+  const hour = Number(parts.find(p => p.type === 'hour')!.value)
+  const minute = parts.find(p => p.type === 'minute')!.value
+  return `${hour % 12 || 12}${minute === '00' ? '' : `:${minute}`}${hour < 12 ? 'am' : 'pm'}`
+}
+
+/** How the model sees a session: weekday and am/pm time to offer, the date only for after a weekday is chosen. */
+export function sessionSlot(startAt: string, endAt: string) {
+  const day = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur', ...options }).format(new Date(startAt))
+  return { weekday: day({ weekday: 'long' }), date: day({ year: 'numeric', month: '2-digit', day: '2-digit' }), time: `${ampm(startAt)}-${ampm(endAt)}` }
+}
+
 export function formatWhen(iso: string, language: Language): string {
-  return new Intl.DateTimeFormat({ en: 'en-GB', zh: 'zh-CN', ms: 'ms-MY' }[language], {
+  const date = new Intl.DateTimeFormat({ en: 'en-GB', zh: 'zh-CN', ms: 'ms-MY' }[language], {
     timeZone: 'Asia/Kuala_Lumpur', weekday: 'long', day: 'numeric', month: 'short', year: 'numeric',
-    hour: 'numeric', minute: '2-digit', hour12: true,
   }).format(new Date(iso))
+  return `${date} ${ampm(iso)}`
 }
 
 function text(value: unknown, max: number): string | undefined {
@@ -142,7 +161,14 @@ export function planTurn(raw: unknown, context: AgentContext): Turn {
   // Only text that reaches the customer may not claim success; full proposals send the server's summary.
   const own = () => { if (CLAIMS_SUCCESS.test(reply)) throw new Error('Invalid reply text'); return reply }
   if (type === 'NONE') return { ...base, reply: own() }
+  // The model's own friendly line may open a summary; every fact in the summary is rendered here.
+  const lead = reply.length <= 120 && !/[\d\n?？]/.test(reply) && !SOUNDS_DONE.test(reply) && !CLAIMS_SUCCESS.test(reply) ? [reply, ''] : []
 
+  // The model names a session by its short ref (see modelBusiness); real ids are still accepted.
+  const ref = /^s([1-9]\d*)$/.exec(String(action.sessionId))
+  if (ref && !context.sessions.some(s => s.id === action.sessionId)) {
+    action.sessionId = context.sessions[Number(ref[1]) - 1]?.id ?? action.sessionId
+  }
   const session = context.sessions.find(s => s.id === action.sessionId)
   const line = (label: string, value: unknown) => `${label}: ${value}`
   const sessionLines = (s: AgentContext['sessions'][number]) =>
@@ -184,7 +210,7 @@ export function planTurn(raw: unknown, context: AgentContext): Turn {
     const details = sessionLines(chosen!)
     return {
       ...base,
-      reply: [t.book, line(t.student, fields.studentName), line(t.age, age),
+      reply: [...lead, t.book, line(t.student, fields.studentName), line(t.age, age),
         ...(fields.parentName ? [line(t.parent, fields.parentName)] : []),
         line(t.phone, fields.contactPhone), ...details, '', t.confirm].join('\n'),
       draft: { action: 'CREATE', ready, fields, successText: bookedMessage(language, fields, chosen!, context) },
@@ -199,7 +225,7 @@ export function planTurn(raw: unknown, context: AgentContext): Turn {
   if (type === 'PROPOSE_CANCELLATION') {
     return {
       ...base,
-      reply: [t.cancel, ...current, '', t.confirm].join('\n'),
+      reply: [...lead, t.cancel, ...current, '', t.confirm].join('\n'),
       draft: { action: 'CANCEL', ready: true, fields: { bookingId: booking.id, revision: booking.revision }, successText: t.cancelled },
     }
   }
@@ -207,8 +233,8 @@ export function planTurn(raw: unknown, context: AgentContext): Turn {
   const details = [line(t.student, booking.student), ...sessionLines(session)]
   return {
     ...base,
-    reply: [t.move, ...details, '', t.confirm].join('\n'),
+    reply: [...lead, t.move, ...details, '', t.confirm].join('\n'),
     draft: { action: 'RESCHEDULE', ready: true, fields: { bookingId: booking.id, revision: booking.revision, sessionId: session.id },
-      successText: [t.moved, ...details, ...(session.coach ? [line(t.coach, session.coach.phone ? `${session.coach.name} (${session.coach.phone})` : session.coach.name)] : [])].join('\n') },
+      successText: [t.moved, ...details, ...(session.maps ? [session.maps] : []), ...(session.coach ? [line(t.coach, session.coach.phone ? `${session.coach.name} (${session.coach.phone})` : session.coach.name)] : [])].join('\n') },
   }
 }

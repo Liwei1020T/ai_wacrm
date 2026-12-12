@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { Bot, RotateCcw, Send, Loader2, UserCircle2, ArrowRight } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { cn, isComposing } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 
 interface Turn {
@@ -75,7 +75,7 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === 'Enter' && !isComposing(e) && !e.shiftKey) {
       e.preventDefault();
       void send();
     }
@@ -86,7 +86,7 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
       {/* Header */}
       <div className="flex items-center justify-between border-b border-border px-4 py-3">
         <div className="flex items-center gap-2">
-          <Bot className="h-4 w-4 text-primary" />
+          <Bot className="h-4 w-4 text-muted-foreground" />
           <span className="text-sm font-medium text-foreground">{t('title')}</span>
           <span className="text-xs text-muted-foreground">
             {t('subtitle')}
@@ -165,7 +165,7 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
 
         {sending && (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Bot className="h-5 w-5 text-primary" />
+            <Bot className="h-5 w-5 text-muted-foreground" />
             <Loader2 className="h-4 w-4 animate-spin" /> {t('thinking')}
           </div>
         )}

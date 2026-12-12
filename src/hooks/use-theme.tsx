@@ -42,7 +42,6 @@ interface ThemeContextValue {
   setTheme: (next: ThemeId) => void;
   mode: Mode;
   setMode: (next: Mode) => void;
-  toggleMode: () => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -105,9 +104,6 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const toggleMode = useCallback(() => {
-    setMode(mode === "dark" ? "light" : "dark");
-  }, [mode, setMode]);
 
   // Sync from other tabs — change theme or mode in tab A, tab B
   // catches up without a refresh.
@@ -132,7 +128,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, [theme, mode]);
 
   return (
-    <ThemeContext.Provider value={{ theme, setTheme, mode, setMode, toggleMode }}>
+    <ThemeContext.Provider value={{ theme, setTheme, mode, setMode }}>
       {children}
     </ThemeContext.Provider>
   );
@@ -149,7 +145,6 @@ export function useTheme(): ThemeContextValue {
       setTheme: () => {},
       mode: DEFAULT_MODE,
       setMode: () => {},
-      toggleMode: () => {},
     };
   }
   return ctx;

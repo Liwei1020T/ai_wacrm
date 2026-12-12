@@ -1,4 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { applyInboxFilter } from '@/lib/inbox/inbox-filters'
+import type { Conversation } from '@/types'
 
 export const OVERVIEW_RANGES = [1, 7, 30, 90] as const
 export type OverviewRange = (typeof OVERVIEW_RANGES)[number]
@@ -33,6 +35,7 @@ export interface OverviewAttention {
   waitingOverTarget: number
   unassigned: number
   windowsClosing: number
+  needsStaff: number
   failed: number
   failedMessages: FailedMessage[]
   queue: QueueItem[]
@@ -178,9 +181,32 @@ export async function loadOverview(
   days: OverviewRange,
   timeZone: string,
 ): Promise<DashboardOverview> {
-  const { data, error } = await db.rpc('dashboard_overview', { p_days: days, p_tz: timeZone })
+  const now = Date.now()
+  const [{ data, error }, handed, closing, waha] = await Promise.all([
+    db.rpc('dashboard_overview', { p_days: days, p_tz: timeZone }),
+    // The same rule as needsStaff() in the inbox filter this tile links to.
+    db.from('conversations').select('id', { count: 'exact', head: true })
+      .eq('handling_mode', 'HUMAN').not('handoff_reason', 'is', null).neq('status', 'closed'),
+    // Chats whose 24-hour window can end within 2 hours; isWindowClosing() decides.
+    db.from('conversations').select('contact_id, status, last_inbound_at, last_reply_at')
+      .neq('status', 'closed')
+      .gte('last_inbound_at', new Date(now - 24 * 3_600_000).toISOString())
+      .lte('last_inbound_at', new Date(now - 22 * 3_600_000).toISOString()),
+    db.rpc('waha_contact_ids'),
+  ])
   if (error) throw error
-  return data as DashboardOverview
+  if (handed.error) throw handed.error
+  if (closing.error) throw closing.error
+  const overview = data as DashboardOverview
+  const wahaContacts = new Set<string>(Array.isArray(waha.data) ? waha.data : [])
+  return {
+    ...overview,
+    attention: {
+      ...overview.attention,
+      needsStaff: handed.count ?? 0,
+      windowsClosing: applyInboxFilter((closing.data ?? []) as Conversation[], 'expiring', now, wahaContacts).length,
+    },
+  }
 }
 
 export type Trend = 'up' | 'down' | 'flat'
@@ -197,7 +223,8 @@ export function compare(
   previous: number | null,
   lowerIsBetter = false,
 ): Change {
-  if (current == null || previous == null) return { percent: null, trend: 'flat', tone: 'neutral' }
+  // Nothing in either period is no data, so no badge.
+  if (current == null || previous == null || (current === 0 && previous === 0)) return { percent: null, trend: 'flat', tone: 'neutral' }
   if (current === previous) return { percent: 0, trend: 'flat', tone: 'neutral' }
   const trend: Trend = current > previous ? 'up' : 'down'
   const improved = lowerIsBetter ? current < previous : current > previous
@@ -242,13 +269,6 @@ export function waitTone(waitedMinutes: number, targetMinutes: number): WaitTone
   return 'normal'
 }
 
-export function seriesValues(
-  series: SeriesPoint[],
-  key: keyof Omit<SeriesPoint, 't'>,
-): number[] {
-  return series.map((p) => p[key])
-}
-
 export function busiestBucket(series: SeriesPoint[]): SeriesPoint | null {
   let best: SeriesPoint | null = null
   for (const p of series) {
@@ -274,16 +294,17 @@ export function bucketDate(t: string): Date {
 }
 
 export interface SetupStep {
-  id: 'whatsapp' | 'contacts' | 'template' | 'teammate'
+  id: 'whatsapp' | 'venues' | 'template' | 'teammate'
   done: boolean
   href: string
 }
 
-export function setupSteps(setup: OverviewSetup): SetupStep[] {
+/** venuesReady: every active venue has an address and map link, which parents get in their messages. */
+export function setupSteps(setup: OverviewSetup, venuesReady: boolean): SetupStep[] {
   return [
     // Art Sport connects WhatsApp through Academy → Connections (WAHA) and sends no Meta templates.
-    { id: 'whatsapp', done: setup.whatsappConnected, href: '/academy?tab=connections' },
-    { id: 'contacts', done: setup.hasContacts, href: '/contacts' },
+    { id: 'whatsapp', done: setup.whatsappConnected, href: '/settings?tab=whatsapp' },
+    { id: 'venues', done: venuesReady, href: '/academy?tab=venues' },
     { id: 'teammate', done: setup.memberCount > 1, href: '/settings?tab=members' },
   ]
 }

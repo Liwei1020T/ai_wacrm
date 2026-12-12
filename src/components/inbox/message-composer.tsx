@@ -5,7 +5,9 @@ import {
   useRef,
   useCallback,
   useEffect,
+  useImperativeHandle,
   KeyboardEvent,
+  Ref,
 } from "react";
 import {
   Send,
@@ -18,7 +20,7 @@ import {
   Square,
   X,
   Loader2,
-  Sparkles,
+  PenLine,
   Plus,
   MessageSquareDashed,
   Zap,
@@ -39,7 +41,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useCan } from "@/hooks/use-can";
-import { cn } from "@/lib/utils";
+import { cn, isComposing } from "@/lib/utils";
 import { toast } from "sonner";
 import {
   uploadAccountMedia,
@@ -109,9 +111,21 @@ interface MediaDraft {
   caption: string;
 }
 
+export interface MessageComposerHandle {
+  /** Put text back in the box (after any unsent draft) for the agent to send. */
+  restore: (text: string) => void;
+}
+
+// Unsent text per conversation, so switching chats neither loses it nor
+// carries it to someone else. In memory only: a reload clears it.
+const textDrafts = new Map<string, string>();
+
 interface MessageComposerProps {
+  ref?: Ref<MessageComposerHandle>;
   conversationId: string;
   sessionExpired: boolean;
+  /** WAHA chats take text, pictures and files: no voice notes, buttons or Meta templates. */
+  waha?: boolean;
   onSend: (text: string, replyToId?: string) => void;
   onSendMedia: (payload: SendMediaPayload) => void;
   onSendInteractive: (payload: InteractiveMessagePayload, replyToId?: string) => void;
@@ -131,9 +145,12 @@ function formatDuration(seconds: number): string {
  *  Meta-accepted format means no server ffmpeg / transcode step. */
 const OPUS_ENCODER_PATH = "/opus/encoderWorker.min.js";
 
+/** The parent keys this by conversation id, so all state here belongs to one chat. */
 export function MessageComposer({
+  ref,
   conversationId,
   sessionExpired,
+  waha = false,
   onSend,
   onSendMedia,
   onSendInteractive,
@@ -144,7 +161,11 @@ export function MessageComposer({
   const t = useTranslations("Inbox.composer");
   const tGate = useTranslations("GatedButton");
 
-  const [text, setText] = useState("");
+  const [text, setText] = useState(() => textDrafts.get(conversationId) ?? "");
+  useEffect(() => {
+    if (text) textDrafts.set(conversationId, text);
+    else textDrafts.delete(conversationId);
+  }, [conversationId, text]);
   const [sending, setSending] = useState(false);
   const [drafting, setDrafting] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -235,6 +256,30 @@ export function MessageComposer({
     el.style.height = `${Math.min(el.scrollHeight, 96)}px`;
   }, []);
 
+  // Fit a restored draft on mount.
+  useEffect(() => {
+    adjustHeight();
+  }, [adjustHeight]);
+
+  // Add to the box without running words together ("Thanks" + "we'll…").
+  const appendText = useCallback(
+    (body: string) => {
+      setText((prev) =>
+        prev && !/\s$/.test(prev) ? `${prev}\n${body}` : `${prev}${body}`,
+      );
+      requestAnimationFrame(() => {
+        adjustHeight();
+        const el = textareaRef.current;
+        if (el) {
+          el.focus();
+          el.setSelectionRange(el.value.length, el.value.length);
+        }
+      });
+    },
+    [adjustHeight],
+  );
+  useImperativeHandle(ref, () => ({ restore: appendText }), [appendText]);
+
   const handleSend = useCallback(async () => {
     const trimmed = text.trim();
     if (!trimmed || sending || sessionExpired) return;
@@ -253,7 +298,7 @@ export function MessageComposer({
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLTextAreaElement>) => {
-      if (e.key === "Enter" && !e.shiftKey && enterSends) {
+      if (e.key === "Enter" && !isComposing(e) && !e.shiftKey && enterSends) {
         e.preventDefault();
         handleSend();
       }
@@ -283,11 +328,7 @@ export function MessageComposer({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        if (data.code === "ai_not_configured") {
-          toast.error(t("aiNotConfigured"));
-        } else {
-          toast.error(data.error ?? t("draftFailed"));
-        }
+        toast.error(data.error ?? t("draftFailed"));
         return;
       }
       const draftText = typeof data.draft === "string" ? data.draft.trim() : "";
@@ -375,25 +416,13 @@ export function MessageComposer({
     (qr: QuickReply) => {
       setQuickReplyOpen(false);
       if (qr.kind === "interactive" && qr.interactive_payload) {
-        openInteractiveBuilder(qr.interactive_payload);
+        if (waha) toast.error(t("noButtonsOnWaha"));
+        else openInteractiveBuilder(qr.interactive_payload);
         return;
       }
-      const body = qr.content_text ?? "";
-      // Separate the snippet from any existing draft with a newline so the
-      // words don't run together ("Thanks" + "we'll…" → "Thankswe'll…").
-      setText((prev) =>
-        prev && !/\s$/.test(prev) ? `${prev}\n${body}` : `${prev}${body}`,
-      );
-      requestAnimationFrame(() => {
-        adjustHeight();
-        const el = textareaRef.current;
-        if (el) {
-          el.focus();
-          el.setSelectionRange(el.value.length, el.value.length);
-        }
-      });
+      appendText(qr.content_text ?? "");
     },
-    [openInteractiveBuilder, adjustHeight],
+    [openInteractiveBuilder, appendText, waha, t],
   );
 
   // Upload a captured file to chat-media and stage it as a draft.
@@ -565,13 +594,13 @@ export function MessageComposer({
       )}
       {sessionExpired && (
         <div className="mb-2 flex items-center justify-between rounded-lg bg-amber-500/10 px-3 py-2">
-          <p className="text-xs text-amber-400">
+          <p className="text-xs text-amber-700">
             {t("sessionExpiredHint")}
           </p>
           <Button
             variant="ghost"
             size="sm"
-            className="h-7 text-xs text-amber-400 hover:text-amber-300"
+            className="h-7 text-xs text-amber-700 hover:text-amber-700"
             onClick={onOpenTemplates}
           >
             <LayoutTemplate className="mr-1 h-3 w-3" />
@@ -662,6 +691,7 @@ export function MessageComposer({
                     ? undefined
                     : t("attachMedia")
               }
+              aria-label={t("attachMedia")}
               className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md p-0 text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
             >
               {busy ? (
@@ -683,10 +713,12 @@ export function MessageComposer({
                 <FileText className="mr-2 h-4 w-4" />
                 {t("document")}
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => void startRecording()}>
-                <Mic className="mr-2 h-4 w-4" />
-                {t("voiceNote")}
-              </DropdownMenuItem>
+              {!waha && (
+                <DropdownMenuItem onClick={() => void startRecording()}>
+                  <Mic className="mr-2 h-4 w-4" />
+                  {t("voiceNote")}
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
 
@@ -702,15 +734,18 @@ export function MessageComposer({
                     ? undefined
                     : t("moreActions")
               }
+              aria-label={t("moreActions")}
               className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md p-0 text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Plus className="h-4 w-4" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="border-border bg-popover">
-              <DropdownMenuItem onClick={() => openInteractiveBuilder()}>
-                <MessageSquareDashed className="mr-2 h-4 w-4" />
-                {t("interactiveMessage")}
-              </DropdownMenuItem>
+              {!waha && (
+                <DropdownMenuItem onClick={() => openInteractiveBuilder()}>
+                  <MessageSquareDashed className="mr-2 h-4 w-4" />
+                  {t("interactiveMessage")}
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem onClick={() => setQuickReplyOpen(true)}>
                 <Zap className="mr-2 h-4 w-4" />
                 {t("quickReplies")}
@@ -718,17 +753,20 @@ export function MessageComposer({
             </DropdownMenuContent>
           </DropdownMenu>
 
-          <GatedButton
-            variant="ghost"
-            size="sm"
-            canAct={!readOnly}
-            gateReason={tGate("reasons.sendMessages")}
-            title={readOnly ? undefined : t("sendTemplate")}
-            className="h-9 w-9 shrink-0 p-0 text-muted-foreground hover:text-foreground"
-            onClick={onOpenTemplates}
-          >
-            <LayoutTemplate className="h-4 w-4" />
-          </GatedButton>
+          {!waha && (
+            <GatedButton
+              variant="ghost"
+              size="sm"
+              canAct={!readOnly}
+              gateReason={tGate("reasons.sendMessages")}
+              title={readOnly ? undefined : t("sendTemplate")}
+              aria-label={t("sendTemplate")}
+              className="h-9 w-9 shrink-0 p-0 text-muted-foreground hover:text-foreground"
+              onClick={onOpenTemplates}
+            >
+              <LayoutTemplate className="h-4 w-4" />
+            </GatedButton>
+          )}
 
           <GatedButton
             variant="ghost"
@@ -737,13 +775,14 @@ export function MessageComposer({
             gateReason={tGate("reasons.sendMessages")}
             disabled={drafting}
             title={readOnly ? undefined : t("draftWithAI")}
+            aria-label={t("draftWithAI")}
             className="h-9 w-9 shrink-0 p-0 text-muted-foreground hover:text-primary"
             onClick={handleDraft}
           >
             {drafting ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              <Sparkles className="h-4 w-4" />
+              <PenLine className="h-4 w-4" />
             )}
           </GatedButton>
           </div>
@@ -758,7 +797,10 @@ export function MessageComposer({
                 ? t("readOnlyPlaceholder")
                 : sessionExpired
                   ? t("sessionExpiredPlaceholder")
-                  : t("typeMessagePlaceholder")
+                  : enterSends
+                    ? t("typeMessagePlaceholder")
+                    // Touch keyboards insert a newline on Enter, so drop the "(Shift+Enter …)" tip.
+                    : t("typeMessagePlaceholder").replace(/\s*\([^)]*\)\s*$/, "")
             }
             disabled={sessionExpired || readOnly}
             rows={1}
@@ -772,24 +814,28 @@ export function MessageComposer({
             )}
           />
 
-          <GatedButton
-            size="sm"
-            canAct={!readOnly}
-            gateReason={tGate("reasons.sendMessages")}
-            disabled={!text.trim() || sessionExpired || sending}
-            onClick={handleSend}
-            className="order-1 h-9 w-9 shrink-0 bg-primary p-0 hover:bg-primary/90 disabled:opacity-40 sm:order-3"
-          >
-            <Send className="h-4 w-4" />
-          </GatedButton>
+          {/* GatedButton renders inside a wrapper span, so the flex order goes on this div. */}
+          <div className="order-1 shrink-0 sm:order-3">
+            <GatedButton
+              size="sm"
+              canAct={!readOnly}
+              gateReason={tGate("reasons.sendMessages")}
+              disabled={!text.trim() || sessionExpired || sending}
+              onClick={handleSend}
+              aria-label={t("send")}
+              className="h-9 w-9 bg-primary p-0 hover:bg-primary/90 disabled:opacity-40"
+            >
+              <Send className="h-4 w-4" />
+            </GatedButton>
+          </div>
         </div>
       )}
 
       {/* Hint sits outside the flex row so its height doesn't push
-          `items-end` buttons below the textarea. Indented to line up
-          under the textarea left edge. */}
-      {!draft && !recording && (
-        <p className="mt-1 pl-1 text-[11px] text-muted-foreground sm:pl-[5.5rem]">
+          `items-end` buttons below the textarea. Shown only while the box is
+          empty, so it never sits under a message being typed. */}
+      {!draft && !recording && !text && (
+        <p className="mt-1 hidden pl-1 text-xs text-muted-foreground sm:block">
           {t("draftHint")}
         </p>
       )}
@@ -903,7 +949,7 @@ function MediaDraftPreview({
             maxLength={MEDIA_CAPTION_MAX}
             onChange={(e) => onCaptionChange(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
+              if (e.key === "Enter" && !isComposing(e) && !e.shiftKey) {
                 e.preventDefault();
                 onSend();
               }

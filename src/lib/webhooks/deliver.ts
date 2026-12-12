@@ -1,3 +1,4 @@
+import { publicAddressOptions } from "./public-address-dispatcher";
 // ============================================================
 // Outbound webhook delivery.
 //
@@ -112,6 +113,7 @@ async function deliverOne(
 
   try {
     const res = await fetch(row.url, {
+      ...publicAddressOptions,
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

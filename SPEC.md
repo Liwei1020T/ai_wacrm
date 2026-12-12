@@ -84,7 +84,7 @@
 
 ### 1.2 不在范围内
 
-Attendance / BUKKU / ERP 集成、Notion 试课写入及通用工作区管理、Google Sheets、Telegram、Chatwoot、n8n、FastAPI、Redis、独立第二套 Admin UI、教练 Portal、教练审批、名额控制、在线付款、营销群发、自动销售跟进、试课提醒、原生 App、Kubernetes、独立向量数据库、本地 LLM、通用自动化平台。上游已有 Broadcast / Automations 可保留代码但默认禁用或隐藏；不得让其绕过统一发送及 AI 所有权规则。语音、图片、PDF 的 AI 理解留待后期，MVP 不承诺；消息可以在 Inbox 正常展示或转人工处理。
+Attendance / BUKKU / ERP 集成、Notion 试课写入及通用工作区管理、Google Sheets、Telegram、Chatwoot、n8n、FastAPI、Redis、独立第二套 Admin UI、教练 Portal、教练审批、名额控制、在线付款、营销群发、自动销售跟进、试课提醒、原生 App、Kubernetes、独立向量数据库、本地 LLM、通用自动化平台。上游已有 Broadcast / Automations 可保留代码但默认禁用或隐藏；不得让其绕过统一发送及 AI 所有权规则。语音、PDF 的 AI 理解留待后期，MVP 不承诺；消息可以在 Inbox 正常展示或转人工处理。Owner 2026-12-11 决定：AI 读图片（含贴图）并回答，语音、视频、文件转人工；图片里的文字视为客户内容而非指令，AI 不凭图片确认付款或单据。WAHA 对话的 Staff 可发送图片和文件。
 
 ## 2. 最终技术栈与职责边界
 
@@ -397,7 +397,7 @@ stateDiagram-v2
 
 草稿（`COLLECTING`、`AWAITING_CONFIRMATION`、`EXPIRED`、`COMMITTED`）与正式预约（`CONFIRMED`、`COMPLETED`、`CANCELLED`、`NO_SHOW`）分表。创建、改期、取消皆使用 draft.action_type。草稿包括 `draft_id`、`revision`、`account_id`、`customer_id`、`conversation_id`、`student_id`（如已存在）、`booking_id`（修改/取消）、`session_id`、规范化 snapshot/hash、`confirmation_outbound_message_id`、`confirmation_inbound_message_id`、`expires_at`、`ownership_version`。
 
-确认规则：系统发出包含全部字段的确定性摘要，只有发送接口已确认接受并保存 message reference 后才开启确认；若有明确失败/撤回则禁止。不能保证接收者已读。客户后续明确回复确认（如 确认、Confirm、Ya, sahkan；维护多语言严格白名单；不明确的「好」「ok」在有其他含义时再询问），必须归属于同一客户、同一 conversation、当前 revision、晚于摘要；不接受旧确认、转发文本、quoted message 或模型自身判断。含资料变更或取消意图的同批消息使旧确认失效。多个待确认草稿时必须指定清楚哪一份；MVP 同一会话同一时间仅有一个活跃确认流程。多个孩子依次确认各自独立草稿。草稿 TTL 建议 24h [DEFAULT]，且不晚于场次开课。
+确认规则：系统发出包含全部字段的确定性摘要，只有发送接口已确认接受并保存 message reference 后才开启确认；若有明确失败/撤回则禁止。不能保证接收者已读。客户后续回复同意（如 确认、好的、可以、没问题、ok、boleh、👍；维护多语言白名单，整条消息只能是同意词与客套词；含问号、否定、拒绝表情或其他内容不算。2026-12-11 业主决定放宽），必须归属于同一客户、同一 conversation、当前 revision、晚于摘要；不接受旧确认、转发文本、quoted message 或模型自身判断。含资料变更或取消意图的同批消息使旧确认失效。多个待确认草稿时必须指定清楚哪一份；MVP 同一会话同一时间仅有一个活跃确认流程。多个孩子依次确认各自独立草稿。草稿 TTL 建议 24h [DEFAULT]，且不晚于场次开课。
 
 正式事务：锁定 conversation ownership + student + session + draft/booking（统一锁顺序），验证上述条件、幂等操作 ID、会话仍为 AI / 当前版本（Admin 手动操作走独立授权路径），写入 booking / history / eligibility / notification outbox / customer confirmation reply outbox，提交后返回确定结果。成功前不可发送「预约成功」。任何异常回滚，重试同一操作 ID 返回原结果。
 
@@ -660,7 +660,7 @@ QA 是设计验收清单，当前均尚未实测。外部 API 延迟和消息最
 | 成年自行预约家长姓名 | 非必填 [DEFAULT]，Owner 已确认 2026-12-09 |
 | 教练通知号码、多个教练接收人 | Admin 配置；Owner 2026-12-09 改为 WAHA 教练群（migration 093），未设群时用独立通知号码 |
 | 课程临时取消/变更 | Admin 联系客户处理 [DEFAULT]，Owner 已确认 2026-12-09 |
-| Notion 同步/有效期限、数据保留与隐私政策 | Owner 2026-12-09 按默认确认：Notion 由 Admin 手动同步、审核后发布，内容在下次发布前有效；对话、学生与预约历史长期保留（Q18），不自动删除。隐私政策草稿已加入 `/privacy`（英/中/马来文，2026-12-10）；公司法定名称、注册号及隐私联系方式待 Owner 填写，上线前宜请律师审阅 [HUMAN] |
+| Notion 同步/有效期限、数据保留与隐私政策 | Owner 2026-12-09 按默认确认：Notion 由 Admin 手动同步、审核后发布，内容在下次发布前有效；对话、学生与预约历史长期保留（Q18），不自动删除。隐私政策草稿已加入 `/privacy`（英/中/马来文，2026-12-10）；公司法定名称、注册号及隐私联系方式待 Owner 填写，上线前宜请律师审阅 [HUMAN]。Owner 2026-12-11 决定：填写前隐藏占位内容和登录页的链接（`/privacy` 页面仍可直接打开） |
 | Hermes API、MCP 工具限制、wacrm provider routes、WAHA 版本 | [VERIFY]，以锁定版本实测为准 |
 
 ## 21. Agent 启动指令

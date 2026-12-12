@@ -55,6 +55,7 @@ describe('compare', () => {
   it('is neutral when equal or when either side is missing', () => {
     expect(compare(4, 4)).toEqual({ percent: 0, trend: 'flat', tone: 'neutral' })
     expect(compare(null, 4)).toEqual({ percent: null, trend: 'flat', tone: 'neutral' })
+    expect(compare(0, 0)).toEqual({ percent: null, trend: 'flat', tone: 'neutral' })
     expect(compare(4, null, true)).toEqual({ percent: null, trend: 'flat', tone: 'neutral' })
   })
 })
@@ -131,9 +132,9 @@ describe('setup', () => {
   }
 
   it('reports each step and where to finish it', () => {
-    expect(setupSteps(base).map((s) => [s.id, s.done])).toEqual([
+    expect(setupSteps(base, false).map((s) => [s.id, s.done])).toEqual([
       ['whatsapp', true],
-      ['contacts', false],
+      ['venues', false],
       ['teammate', false],
     ])
   })
@@ -145,15 +146,29 @@ describe('setup', () => {
 })
 
 describe('loadOverview', () => {
-  it('calls the RPC with the range and time zone', async () => {
-    const rpc = vi.fn().mockResolvedValue({ data: { days: 30 }, error: null })
-    const result = await loadOverview({ rpc } as never, 30, 'Europe/Vilnius')
-    expect(rpc).toHaveBeenCalledWith('dashboard_overview', { p_days: 30, p_tz: 'Europe/Vilnius' })
-    expect(result).toEqual({ days: 30 })
+  // Every chained call returns the same thenable query, which resolves to `result`.
+  const query = (result: object) => {
+    const chain: Record<string, unknown> = { then: (done: (value: object) => unknown) => done(result) }
+    for (const name of ['select', 'eq', 'neq', 'not', 'gte', 'lte']) chain[name] = () => chain
+    return chain
+  }
+  const client = (overview: object, waha: string[] = []) => {
+    const rpc = vi.fn((name: string) => Promise.resolve(name === 'waha_contact_ids' ? { data: waha, error: null } : overview))
+    const inbound = new Date(Date.now() - 23 * 3_600_000).toISOString()
+    const closing = ['meta', 'waha'].map(contact_id => ({ contact_id, status: 'open', last_inbound_at: inbound, last_reply_at: null }))
+    const answers = [query({ count: 2, error: null }), query({ data: closing, error: null })]
+    return { rpc, from: () => answers.shift() }
+  }
+
+  it('adds handed-over chats and leaves WAHA chats out of the 24-hour count', async () => {
+    const db = client({ data: { days: 30, attention: { windowsClosing: 2 } }, error: null }, ['waha'])
+    const result = await loadOverview(db as never, 30, 'Europe/Vilnius')
+    expect(db.rpc).toHaveBeenCalledWith('dashboard_overview', { p_days: 30, p_tz: 'Europe/Vilnius' })
+    expect(result).toEqual({ days: 30, attention: { needsStaff: 2, windowsClosing: 1 } })
   })
 
   it('throws the RPC error', async () => {
-    const rpc = vi.fn().mockResolvedValue({ data: null, error: { message: 'boom' } })
-    await expect(loadOverview({ rpc } as never, 7, 'UTC')).rejects.toEqual({ message: 'boom' })
+    const db = client({ data: null, error: { message: 'boom' } })
+    await expect(loadOverview(db as never, 7, 'UTC')).rejects.toEqual({ message: 'boom' })
   })
 })

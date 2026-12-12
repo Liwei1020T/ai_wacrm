@@ -18,8 +18,13 @@ describe('planTurn', () => {
     expect(turn.draft).toMatchObject({ action: 'CREATE', ready: true, fields: { sessionId: 's1', contactPhone: '+60123456789' } })
     expect(turn.reply).toContain('回复「确认」')
     expect(turn.reply).toContain('Hall A')
-    expect(turn.reply).not.toContain('model text')
+    expect(turn.reply.startsWith('model text\n\n免费试课确认')).toBe(true)
   })
+
+  it.each(['已经帮您预约好了', "You're all set!", 'Booked you in 😊', 'Saturday 9am it is', '这样可以吗？', 'Sudah ditempah ya', 'Just give it a confirm ya', '麻烦确认一下'])(
+    'drops an opening line that could mislead: %s', reply => {
+      expect(planTurn(out(booking, { reply, language: 'zh' }), context).reply.startsWith('免费试课确认')).toBe(true)
+    })
 
   it('keeps collecting until required fields and a real session exist', () => {
     expect(planTurn(out({ ...booking, parentName: undefined }), context).draft?.ready).toBe(false)
@@ -112,3 +117,18 @@ describe('confirmed booking message', () => {
     expect(text).not.toContain('💰')
   })
 })
+
+it('writes times as am/pm in every language and offers sessions by weekday', async () => {
+  const { ampm, formatWhen, sessionSlot } = await import('./agent-turn')
+  expect(ampm('2099-01-03T01:00:00Z')).toBe('9am')
+  expect(ampm('2099-01-03T08:30:00Z')).toBe('4:30pm')
+  expect(ampm('2099-01-03T04:00:00Z')).toBe('12pm')
+  expect(ampm('2099-01-02T16:00:00Z')).toBe('12am')
+  expect(sessionSlot('2099-01-03T01:00:00Z', '2099-01-03T03:00:00Z')).toEqual({ weekday: 'Saturday', date: '2099-01-03', time: '9am-11am' })
+  for (const language of ['en', 'zh', 'ms'] as const) {
+    const when = formatWhen('2099-01-03T08:00:00Z', language)
+    expect(when).toMatch(/4pm$/)
+    expect(when).not.toMatch(/上午|下午|PTG|PG/)
+  }
+})
+

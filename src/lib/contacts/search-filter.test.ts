@@ -3,6 +3,7 @@ import {
   contactSearchFilter,
   contactSearchPattern,
   phoneSearchDigits,
+  phoneSearchTerms,
   sanitizeContactSearch,
 } from './search-filter';
 
@@ -87,5 +88,19 @@ describe('contactSearchPattern', () => {
 
   it('returns null when nothing searchable is left', () => {
     expect(contactSearchPattern(' ,()* ')).toBeNull();
+  });
+});
+
+describe('phoneSearchTerms', () => {
+  it('matches Malaysian local and international forms without changing partial searches', () => {
+    expect(phoneSearchTerms('012-345 6789')).toEqual(['0123456789', '60123456789']);
+    expect(phoneSearchTerms('0060 (12) 345-6789')).toEqual(['0060123456789', '60123456789', '0123456789']);
+    expect(phoneSearchTerms('6789')).toEqual(['6789']);
+  });
+
+  it('rejects text, wildcards, short searches, and oversized numbers', () => {
+    for (const query of ['family 123', '%123', '12', '1'.repeat(18)]) {
+      expect(phoneSearchTerms(query)).toEqual([]);
+    }
   });
 });

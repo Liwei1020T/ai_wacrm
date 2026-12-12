@@ -40,8 +40,11 @@ export async function GET(request: Request) {
 
     const connections = await Promise.all(rows.map(async row => {
       const response = await waha(`/api/sessions/${encodeURIComponent(row.session_name)}`)?.catch(() => null)
-      const status = response?.ok ? String((await response.json()).status) : response ? 'NOT_CREATED' : 'UNREACHABLE'
-      return { ...row, status }
+      if (!response?.ok) return { ...row, status: response ? 'NOT_CREATED' : 'UNREACHABLE', linked: null }
+      const { status, me } = await response.json() as { status?: string; me?: { id?: string; pushName?: string } | null }
+      // The number and name of the phone that scanned the code; admins only, like the rest of this route.
+      const number = me?.id?.split('@')[0].split(':')[0]
+      return { ...row, status: String(status), linked: number ? { number: `+${number}`, name: me?.pushName ?? null } : null }
     }))
     return NextResponse.json({ connections })
   } catch (error) {
@@ -70,7 +73,7 @@ export async function PUT(request: Request) {
   }
 }
 
-/** Create/start/stop a bound session. The webhook and HMAC key are set server-side. */
+/** Create/start/stop/restart/log out a bound session. The webhook and HMAC key are set server-side. */
 export async function POST(request: Request) {
   try {
     const { accountId, limited } = await requireAdminWrite()
@@ -80,7 +83,7 @@ export async function POST(request: Request) {
     const { data, error } = await supabaseAdmin().rpc('list_waha_connections', { p_account_id: accountId })
     if (error) return databaseError(error)
     const session = (data as { session_name: string }[]).find(row => row.session_name === body?.session)?.session_name
-    if (!session || !['start', 'stop'].includes(body.action)) {
+    if (!session || !['start', 'stop', 'restart', 'logout'].includes(body.action)) {
       return NextResponse.json({ error: 'Invalid command' }, { status: 400 })
     }
     const { WAHA_WEBHOOK_URL, WAHA_WEBHOOK_SECRET } = process.env

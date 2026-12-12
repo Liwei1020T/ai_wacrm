@@ -82,7 +82,12 @@ begin
   perform public.finish_ai_dispatch_work(n.id, n.dispatch_token, 'SENT', 'out-2');
 
   insert into public.messages(conversation_id, sender_type, content_type, content_text, message_id)
-  values (conv, 'customer', 'text', 'Confirm!', 'w3') returning id into pending_id;
+  values (conv, 'customer', 'text', '好的', 'w3') returning id into pending_id;
+  insert into app_private.inbound_processing_events(message_id, conversation_id, account_id, received_at)
+  values (pending_id, conv, acc, clock_timestamp());
+  -- Thanks sent separately after the yes must not undo it.
+  insert into public.messages(conversation_id, sender_type, content_type, content_text, message_id)
+  values (conv, 'customer', 'text', '谢谢', 'w3b') returning id into pending_id;
   insert into app_private.inbound_processing_events(message_id, conversation_id, account_id, received_at)
   values (pending_id, conv, acc, clock_timestamp());
   update app_private.conversation_pending set next_run_at = now() - interval '1 second' where conversation_id = conv;

@@ -3,7 +3,10 @@ import { describe, expect, it, vi } from 'vitest'
 import { createKnowledgeSearch } from './knowledge-search'
 
 const rpc = vi.fn(async () => ({ data: [{ content: 'keyword hit', title: 'Doc' }] }))
-const db = { rpc } as unknown as SupabaseClient
+// `rows` is what the send-it-all query sees; more than 100 chunks means the knowledge base is searched.
+let rows = Array.from({ length: 101 }, (_, i) => ({ id: String(i), content: 'x', ai_knowledge_documents: { title: 'Big' } }))
+const query = { select: () => query, eq: () => query, order: () => query, limit: async () => ({ data: rows, error: null }) }
+const db = { rpc, from: () => query } as unknown as SupabaseClient
 
 describe('knowledge search for the worker', () => {
   it('uses the app search and sends the shared secret', async () => {
@@ -18,6 +21,18 @@ describe('knowledge search for the worker', () => {
     const request = vi.fn(async () => new Response(null, { status: 500 }))
     const search = createKnowledgeSearch(db, 'http://wacrm:3000', 'secret', request as typeof fetch)
     await expect(search('acc', 'q')).resolves.toEqual([{ content: 'keyword hit', title: 'Doc' }])
+  })
+
+  it('returns a small knowledge base whole instead of searching it', async () => {
+    const large = rows
+    rows = [{ id: 'a', content: 'Bring water', ai_knowledge_documents: { title: 'FAQ' } }]
+    rpc.mockClear()
+    const request = vi.fn()
+    const search = createKnowledgeSearch(db, 'http://wacrm:3000', 'secret', request as typeof fetch)
+    await expect(search('acc', '要带什么')).resolves.toEqual([{ id: 'a', content: 'Bring water', title: 'FAQ' }])
+    expect(request).not.toHaveBeenCalled()
+    expect(rpc).not.toHaveBeenCalled()
+    rows = large
   })
 
   it('uses keyword search without an app address', async () => {

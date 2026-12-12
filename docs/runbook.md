@@ -55,7 +55,7 @@ Leave `ARTSPORT_DISPATCH_ENABLED=false` until step 5.
 1. Model: add the provider to the Hermes support profile, confirm `/v1/toolsets` shows nothing enabled, then load `hermes/skills/`. To enable the read-only MCP server, also put `api-gw` on the `hermes-probe` network and uncomment it in `hermes/config.artsport-support.yaml`.
 2. Business data: enter and approve areas, venues, classes, prices, schedules and coaches under Academy.
 3. Notion: set `NOTION_TOKEN` (read-only integration, root page only) and `ARTSPORT_ACCOUNT_ID`; sync, review, publish.
-4. Channels: connect the Meta test number and coach template; pair a separate WAHA test number under Academy → WAHA connections.
+4. Channels: pair the WhatsApp number (WAHA) under Settings → WhatsApp: Start, then scan the QR code. The Meta (Cloud API) screens are hidden (`META_ENABLED` in `src/lib/features.ts`).
 5. Set `ARTSPORT_WORKER_ENABLED=true` and `ARTSPORT_DISPATCH_ENABLED=true`, keep new conversations on HUMAN, and switch single test chats to AI.
 6. Domain: set `TUNNEL_TOKEN`, add `--profile tunnel`. Never expose Studio, Hermes or WAHA.
 
@@ -66,3 +66,9 @@ Leave `ARTSPORT_DISPATCH_ENABLED=false` until step 5.
 - AI must stop now: set `ARTSPORT_DISPATCH_ENABLED=false` and recreate the worker, or take over single chats in the Inbox.
 - A send marked UNKNOWN: check the phone before sending again. It is never resent automatically.
 - Bad release: redeploy the previous app image. Migrations are forward-only; to undo data changes, restore a backup into a new database and switch to it after checking.
+
+## Queue monitoring and backup replication
+
+- The worker checks the last successful poll of each enabled job. A stale job appears in Docker healthcheck output with its name. Inspect `docker inspect --format '{{range .State.Health.Log}}{{println .Output}}{{end}}' artsport-v4-conversation-worker-1`.
+- A monitor can call `GET /api/internal/worker-health` with `Authorization: Bearer <WORKER_HEALTH_TOKEN>` using a dedicated random token of at least 32 characters. The response contains aggregate queue metrics without customer details. It returns 503 for dead letters, unresolved unknown deliveries or a queue older than five minutes. Restrict the route to the monitoring network and store the header in the monitor's secret store. Monitor the host and tunnel from a separate machine.
+- Schedule `scripts/backup.sh /path/to/local/backups` with the host scheduler. An optional `BACKUP_REPLICA_DIR` points to a mounted off-host directory that already exists. The script copies only the encrypted artifacts, verifies their checksums, then publishes the replica. A missing destination returns a failure while retaining the completed local backup. Configure the scheduler to alert on nonzero exit. Keep the backup passphrase in its secret store.

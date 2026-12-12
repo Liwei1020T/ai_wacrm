@@ -1,23 +1,13 @@
-import { describe, expect, it } from 'vitest'
-import { summarizeTrials } from './trials'
+import { describe, expect, it, vi } from 'vitest'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { loadTrialStats } from './trials'
 
-const now = Date.parse('2026-12-10T04:00:00Z')
-const at = (hours: number) => new Date(now + hours * 3_600_000).toISOString()
-const row = (id: string, status: string, hours: number) => ({
-  id, status, students: { name: id, age: 9 },
-  class_sessions: { start_at: at(hours), venues: { name: 'Arena' }, class_types: { name: 'Small Group' } },
-})
-
-describe('summarizeTrials', () => {
-  it('counts bookings, no-shows, upcoming trials and open actions', () => {
-    const stats = summarizeTrials(
-      now, 7,
-      [{ created_at: at(-1) }, { created_at: at(-24 * 6) }, { created_at: at(-24 * 8) }, { created_at: at(-24 * 20) }],
-      [row('late', 'CONFIRMED', 48), row('soon', 'CONFIRMED', 2), row('past', 'NO_SHOW', -24), row('done', 'COMPLETED', -5),
-        row('cancelled', 'CANCELLED', 3), row('old', 'NO_SHOW', -24 * 9)],
-      [{ kind: 'COACH_UNASSIGNED' }, { kind: 'REPLY_FAILED' }],
-    )
-    expect(stats).toMatchObject({ booked: 2, bookedPrevious: 1, noShow: 1, finished: 2, needCoach: 1, openActions: 2 })
-    expect(stats.upcoming.map((t) => t.id)).toEqual(['soon', 'late'])
+describe('loadTrialStats', () => {
+  it('preserves the exact total from SQL when only eight upcoming items are returned', async () => {
+    const data = { booked: 1200, upcoming: Array.from({ length: 8 }), upcomingTotal: 12 }
+    const rpc = vi.fn().mockResolvedValue({ data, error: null })
+    const db = { rpc } as unknown as SupabaseClient
+    await expect(loadTrialStats(db, 7)).resolves.toBe(data)
+    expect(rpc).toHaveBeenCalledWith('dashboard_trial_stats', { p_days: 7 })
   })
 })

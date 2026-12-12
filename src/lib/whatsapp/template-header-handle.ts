@@ -3,6 +3,9 @@ import { MEDIA_HEADER_SPECS, isMediaHeaderKind } from '@/lib/whatsapp/media-head
 import type { TemplatePayload } from '@/lib/whatsapp/template-validators'
 import { isDeliverableUrl } from '@/lib/webhooks/ssrf'
 import { getT } from '@/lib/i18n/translate'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { CHAT_MEDIA_BUCKET, chatMediaPath, isChatMediaReference } from '@/lib/media/chat-media'
+import { publicAddressOptions } from '@/lib/webhooks/public-address-dispatcher'
 
 /**
  * Meta requires an `example.header_handle` (from the Resumable Upload
@@ -28,6 +31,7 @@ const unreachableMessage = () => t('headerUrlUnreachable')
 export async function ensureMediaHeaderHandle(
   payload: TemplatePayload,
   accessToken: string,
+  attachment?: { storage: SupabaseClient['storage']; accountId: string },
 ): Promise<void> {
   const kind = payload.header_type
   if (!isMediaHeaderKind(kind)) return
@@ -41,40 +45,33 @@ export async function ensureMediaHeaderHandle(
     throw new Error(t('metaAppIdRequired'))
   }
 
-  // SSRF guard: `header_media_url` is caller-supplied (any authenticated
-  // member can submit a template) and the fetch below happens server-side,
-  // so refuse any destination that resolves to a private / loopback /
-  // link-local / reserved address. Same guard as the two other
-  // outbound-fetch call sites (see lib/webhooks/ssrf.ts) — matching the
-  // unreachable-host message keeps the failure from being an oracle.
-  if (!(await isDeliverableUrl(payload.header_media_url))) {
-    throw new Error(unreachableMessage())
+  let response: Response
+  if (isChatMediaReference(payload.header_media_url)) {
+    const path = attachment && chatMediaPath(payload.header_media_url, attachment.accountId)
+    if (!attachment || !path) throw new Error(unreachableMessage())
+    const { data, error } = await attachment.storage.from(CHAT_MEDIA_BUCKET).download(path)
+    if (error || !data) throw new Error(unreachableMessage())
+    response = new Response(data)
+  } else {
+    if (!(await isDeliverableUrl(payload.header_media_url))) throw new Error(unreachableMessage())
+    try {
+      response = await fetch(payload.header_media_url, {
+        ...publicAddressOptions,
+        redirect: 'manual',
+        signal: AbortSignal.timeout(10_000),
+      })
+    } catch {
+      throw new Error(unreachableMessage())
+    }
+    if (!response.ok) throw new Error(t('headerUrlStatus', { kind, status: response.status }))
   }
 
-  // Fetch the sample bytes (works for our uploaded chat-media URL and for
-  // a manually-pasted public link).
-  let res: Response
-  try {
-    res = await fetch(payload.header_media_url, {
-      // Do NOT follow redirects — a public URL could 3xx-bounce to an
-      // internal address, defeating the guard above. Bound the request so
-      // a hung host can't tie up the template-submit handler.
-      redirect: 'manual',
-      signal: AbortSignal.timeout(10_000),
-    })
-  } catch {
-    throw new Error(unreachableMessage())
-  }
-  if (!res.ok) {
-    throw new Error(t('headerUrlStatus', { kind, status: res.status }))
-  }
-
-  const contentType = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase()
+  const contentType = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase()
   if (contentType && !spec.mimeTypes.includes(contentType)) {
     throw new Error(t('headerWrongType', { kind, formats: spec.formats, contentType }))
   }
 
-  const bytes = new Uint8Array(await res.arrayBuffer())
+  const bytes = new Uint8Array(await response.arrayBuffer())
   if (bytes.byteLength === 0) {
     throw new Error(t('headerEmpty', { kind }))
   }

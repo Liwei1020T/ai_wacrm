@@ -1,16 +1,19 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import Link from 'next/link'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTableRefresh } from '@/hooks/use-table-refresh'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useCan } from '@/hooks/use-can'
 import { toast } from 'sonner'
+import { BOOKING_STATUSES } from '@/lib/academy/booking-filters'
+import { BookingPicker, type BookingCatalog } from './booking-picker'
+import { TrialWorkbench } from './trial-workbench'
 import { ActionButton, usePending } from './action-button'
-import { api, FIELD_CLASS, malaysiaTime } from './api'
+import { api, FIELD_CLASS, malaysiaTime, PANEL_CLASS, PANEL_HEADER_CLASS } from './api'
 
-interface Session { id: string; start_at: string; status: string; trial_available: boolean }
 interface Booking {
   id: string; reference: string; status: string; revision: number; source: string; session_id: string
   /** Day-before reminder: QUEUED, SENT, FAILED, SKIPPED or MANUAL; null until the day before. */
@@ -20,7 +23,6 @@ interface Booking {
 }
 interface Data {
   bookings: Booking[]; total: number
-  actions: { id: string; kind: string; detail: string; created_at: string }[]
   notifications: { id: string; event: string; status: string; body: string; created_at: string; coaches: { name: string } | null }[]
 }
 
@@ -35,78 +37,73 @@ const TONE: Record<string, string> = {
 const REMINDER_LABEL: Record<string, string> = {
   QUEUED: 'reminder queued', SENT: 'reminded', FAILED: 'reminder failed', SKIPPED: 'reminder skipped', MANUAL: 'remind by hand',
 }
+// CONFIRMED → Confirmed, NO_SHOW → No show
+const statusText = (value: string) => value.charAt(0) + value.slice(1).toLowerCase().replaceAll('_', ' ')
 const Status = ({ value }: { value: string }) =>
-  <Badge variant="outline" className={TONE[value]}>{value.replace('_', ' ').toLowerCase()}</Badge>
+  <Badge variant="outline" className={TONE[value]}>{statusText(value)}</Badge>
 
 const LIVE_TABLES = ['trial_bookings', 'action_items', 'coach_notifications', 'class_sessions', 'students'] as const
 
-export function TrialsView() {
+export function TrialsView({ bookingId, openResult, task }: { bookingId?: string; openResult: boolean; task?: string }) {
   const canEdit = useCan('edit-settings')
-  const [data, setData] = useState<Data | null>(null)
-  const [failed, setFailed] = useState(false)
-  const [sessions, setSessions] = useState<Session[]>([])
-  const [students, setStudents] = useState<{ id: string; name: string; age: number }[]>([])
-  const [now] = useState(() => Date.now())
+  const [result, setResult] = useState<{ key: string; data: Data } | null>(null)
+  const [failed, setFailed] = useState<string | null>(null)
+  const [catalog, setCatalog] = useState<BookingCatalog>({ venues: [], classes: [] })
+  const [filters, setFilters] = useState({ status: '', date: '', venue: '', reference: '' })
+  const [reference, setReference] = useState('')
+  const requestId = useRef(0)
   const [page, setPage] = useState(0)
-  const [status, setStatus] = useState('')
   const [create, setCreate] = useState({ studentId: '', sessionId: '', reason: '' })
   const [change, setChange] = useState<{ booking: Booking; action: string; sessionId: string; reason: string } | null>(null)
+  const requestedResult = useRef(openResult)
   const [creating, runCreate] = usePending()
   const [changing, runChange] = usePending()
 
+  const key = new URLSearchParams(bookingId ? { booking: bookingId } : { page: String(page), ...filters }).toString()
   const load = useCallback(async () => {
-    const [main, s, st] = await Promise.all([
-      api<Data>(`/api/bookings?page=${page}`),
-      api<{ rows: Session[] }>('/api/academy/class_sessions'),
-      api<{ rows: { id: string; name: string; age: number }[] }>('/api/academy/students'),
-    ])
-    setFailed(!main)
-    if (main) setData(main)
-    setSessions(s?.rows.filter(row => row.status === 'SCHEDULED' && row.trial_available && Date.parse(row.start_at) > Date.now()) ?? [])
-    setStudents(st?.rows ?? [])
-  }, [page])
+    const id = ++requestId.current
+    const main = await api<Data>(`/api/bookings?${key}`)
+    if (id !== requestId.current) return
+    setFailed(main ? null : key)
+    if (main) {
+      setResult({ key, data: main })
+      const booking = main.bookings[0]
+      if (canEdit && requestedResult.current && booking?.status === 'CONFIRMED'
+        && Date.parse(booking.class_sessions?.start_at ?? '') <= Date.now()) {
+        requestedResult.current = false
+        setChange({ booking, action: 'COMPLETE', sessionId: '', reason: '' })
+      }
+    }
+  }, [canEdit, key])
   useEffect(() => { void Promise.resolve().then(load) }, [load])
+  useEffect(() => {
+    let active = true
+    void api<BookingCatalog>('/api/bookings/options?kind=catalog').then(data => { if (active && data) setCatalog(data) })
+    return () => { active = false }
+  }, [])
   useTableRefresh(LIVE_TABLES, load)
 
+  const data = result?.data
+  const current = result?.key === key ? data : undefined
   if (!data) {
-    return failed ? <p role="alert" className="text-sm text-destructive">Could not load. <button className="underline" onClick={() => void load()}>Retry</button></p>
+    return failed === key ? <p role="alert" className="text-sm text-destructive">Could not load. <button className="underline" onClick={() => void load()}>Retry</button></p>
       : <div role="status" aria-label="Loading" className="space-y-2">{[0, 1, 2].map(i => <div key={i} className="h-16 rounded-lg bg-muted motion-safe:animate-pulse" />)}</div>
   }
   const startOf = (b: Booking) => Date.parse(b.class_sessions?.start_at ?? '')
-  const upcoming = data.bookings.filter(b => b.status === 'CONFIRMED' && startOf(b) > now).length
-  const awaiting = data.bookings.filter(b => b.status === 'CONFIRMED' && startOf(b) <= now).length
-  const visible = data.bookings.filter(b => !status || b.status === status)
-  const sessionOptions = sessions.map(s => <option key={s.id} value={s.id}>{malaysiaTime(s.start_at)}</option>)
+  const visible = current?.bookings ?? []
+  const updateFilters = (patch: Partial<typeof filters>) => {
+    setPage(0)
+    setFilters(current => ({ ...current, ...patch }))
+  }
 
   return (
     <div className="space-y-6">
-      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {[['Upcoming trials', upcoming], ['Awaiting result', awaiting], ['Action required', data.actions.length],
-          ['Failed sends', data.notifications.filter(n => n.status === 'FAILED' || n.status === 'UNKNOWN').length]].map(([label, value]) => (
-          <div key={label} className="rounded-lg border border-border p-3">
-            <dt className={muted}>{label}</dt>
-            <dd className={`text-2xl font-semibold tabular-nums ${label !== 'Upcoming trials' && Number(value) > 0 ? 'text-destructive' : ''}`}>{value}</dd>
-          </div>
-        ))}
-      </dl>
-
-      {data.actions.length > 0 && (
-        <section aria-labelledby="actions" className="space-y-2">
-          <h2 id="actions" className="font-semibold">Action required</h2>
-          {data.actions.map(a => (
-            <div key={a.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-border p-2 text-sm">
-              <Badge variant="outline">{a.kind}</Badge><span>{a.detail}</span><span className={muted}>{malaysiaTime(a.created_at)}</span>
-              <div className="flex-1" />
-              {canEdit && <ActionButton size="sm" variant="ghost" onClick={async () => {
-                if (await api('/api/academy/actions', 'PATCH', { resolveId: a.id })) await load()
-              }}>Mark done</ActionButton>}
-            </div>
-          ))}
-        </section>
-      )}
+      <TrialWorkbench canEdit={canEdit} refreshed={data} initial={task} />
 
       {canEdit && (
-        <form aria-label="New booking" className="grid gap-2 rounded-lg border border-border p-3 sm:grid-cols-4" onSubmit={async e => {
+        <section aria-labelledby="new-booking" className={PANEL_CLASS}>
+        <header className={PANEL_HEADER_CLASS}><h2 id="new-booking" className="font-semibold">Book a trial</h2></header>
+        <form aria-label="New booking" className="grid gap-x-2 gap-y-4 p-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" onSubmit={async e => {
           e.preventDefault()
           void runCreate(async () => {
             if (!await api('/api/bookings', 'POST', create)) return
@@ -115,31 +112,44 @@ export function TrialsView() {
             await load()
           })
         }}>
-          <label className="text-sm">Student
-            <select required className={FIELD_CLASS} value={create.studentId} onChange={e => setCreate({ ...create, studentId: e.target.value })}>
-              <option value="">—</option>
-              {students.map(s => <option key={s.id} value={s.id}>{s.name} ({s.age})</option>)}
-            </select>
-          </label>
-          <label className="text-sm">Session
-            <select required className={FIELD_CLASS} value={create.sessionId} onChange={e => setCreate({ ...create, sessionId: e.target.value })}>
-              <option value="">—</option>{sessionOptions}
-            </select>
-          </label>
+          <BookingPicker kind="students" label="Student" catalog={catalog} value={create.studentId}
+            onChange={studentId => setCreate({ ...create, studentId })} />
+          <BookingPicker kind="sessions" label="Session" catalog={catalog} value={create.sessionId}
+            onChange={sessionId => setCreate({ ...create, sessionId })} />
           <label className="text-sm">Reason / note<input className={FIELD_CLASS} value={create.reason} onChange={e => setCreate({ ...create, reason: e.target.value })} /></label>
-          <div className="flex items-end"><ActionButton type="submit" pending={creating}>Book trial</ActionButton></div>
+          <div className="flex items-end md:justify-end"><ActionButton type="submit" pending={creating}>Book trial</ActionButton></div>
         </form>
+        </section>
       )}
 
-      <section aria-labelledby="bookings" className="space-y-2">
-        <div className="flex items-center gap-2">
-          <h2 id="bookings" className="font-semibold">Bookings</h2>
-          <div className="w-40"><select aria-label="Filter by status" className={FIELD_CLASS} value={status} onChange={e => setStatus(e.target.value)}>
+      <section aria-labelledby="bookings" className={PANEL_CLASS}>
+        <header className={PANEL_HEADER_CLASS}>
+          <h2 id="bookings" className="scroll-mt-4 font-semibold">Bookings</h2>
+          {bookingId && <Link href="/trials#bookings" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>Show all</Link>}
+        </header>
+        <div className="space-y-3 p-4">
+        {!bookingId && <form aria-label="Filter bookings" className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,1.5fr)]" onSubmit={e => {
+          e.preventDefault()
+          updateFilters({ reference })
+        }}>
+          <select aria-label="Filter by status" className={FIELD_CLASS} value={filters.status} onChange={e => updateFilters({ status: e.target.value })}>
             <option value="">All statuses</option>
-            {['CONFIRMED', 'COMPLETED', 'CANCELLED', 'NO_SHOW'].map(s => <option key={s}>{s}</option>)}
-          </select></div>
-        </div>
-        {visible.length === 0 ? <p className={muted}>No bookings.</p> : (
+            {BOOKING_STATUSES.map(status => <option key={status} value={status}>{statusText(status)}</option>)}
+          </select>
+          <input aria-label="Filter by session date" type="date" className={FIELD_CLASS} value={filters.date} onChange={e => updateFilters({ date: e.target.value })} />
+          <select aria-label="Filter by venue" className={FIELD_CLASS} value={filters.venue} onChange={e => updateFilters({ venue: e.target.value })}>
+            <option value="">All venues</option>
+            {catalog.venues.map(venue => <option key={venue.id} value={venue.id}>{venue.name}</option>)}
+          </select>
+          <div className="flex gap-1">
+            <input aria-label="Filter by booking reference" placeholder="Booking reference" className={FIELD_CLASS} value={reference}
+              onChange={e => setReference(e.target.value)} maxLength={40} pattern={'[A-Za-z0-9\\-]*'} />
+            <Button type="submit" variant="outline" size="lg">Find</Button>
+            {filters.reference && <Button type="button" variant="ghost" size="lg" onClick={() => { setReference(''); updateFilters({ reference: '' }) }}>Clear</Button>}
+          </div>
+        </form>}
+        {failed === key && <p role="alert" className="text-sm text-destructive">Could not refresh bookings. <button className="underline" onClick={() => void load()}>Retry</button></p>}
+        {!current ? (failed !== key && <p role="status" className={muted}>Loading bookings…</p>) : visible.length === 0 ? <p className={muted}>No bookings.</p> : (
           <div className="overflow-x-auto rounded-lg border border-border">
             <Table>
               <TableHeader><TableRow>
@@ -165,7 +175,7 @@ export function TrialsView() {
                     </TableCell>
                     <TableCell className="text-right">
                       {canEdit && b.status === 'CONFIRMED' && (
-                        <Button size="sm" variant="ghost" onClick={() => setChange({ booking: b, action: 'CANCEL', sessionId: '', reason: '' })}>Update</Button>
+                        <Button size="sm" variant="ghost" onClick={() => setChange({ booking: b, action: startOf(b) <= Date.now() ? 'COMPLETE' : 'CANCEL', sessionId: '', reason: '' })}>Update</Button>
                       )}
                     </TableCell>
                   </TableRow>
@@ -174,15 +184,15 @@ export function TrialsView() {
             </Table>
           </div>
         )}
-        {data.total > 50 && (
+        {current && (page > 0 || current.total > 50) && (
           <div className="flex items-center gap-2 text-sm">
             <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button>
-            <span>Page {page + 1} of {Math.ceil(data.total / 50)}</span>
-            <Button size="sm" variant="outline" disabled={(page + 1) * 50 >= data.total} onClick={() => setPage(page + 1)}>Next</Button>
+            <span>Page {page + 1} of {Math.max(1, Math.ceil(current.total / 50))}</span>
+            <Button size="sm" variant="outline" disabled={(page + 1) * 50 >= current.total} onClick={() => setPage(page + 1)}>Next</Button>
           </div>
         )}
         {change && (
-          <form aria-label="Update booking" className="grid gap-2 rounded-lg border border-primary p-3 sm:grid-cols-4" onSubmit={async e => {
+          <form aria-label="Update booking" className="grid gap-2 rounded-lg border border-primary p-3 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" onSubmit={async e => {
             e.preventDefault()
             void runChange(async () => {
               const done = await api(`/api/bookings/${change.booking.id}`, 'PATCH', {
@@ -193,26 +203,25 @@ export function TrialsView() {
             })
           }}>
             <label className="text-sm">{change.booking.reference}
-              <select className={FIELD_CLASS} value={change.action} onChange={e => setChange({ ...change, action: e.target.value })}>
+              <select className={FIELD_CLASS} value={change.action} onChange={e => setChange({ ...change, action: e.target.value, sessionId: '' })}>
                 <option value="RESCHEDULE">Reschedule</option><option value="CANCEL">Cancel</option>
                 <option value="COMPLETE">Completed</option><option value="NO_SHOW">No show</option>
               </select>
             </label>
             {change.action === 'RESCHEDULE' ? (
-              <label className="text-sm">New session
-                <select required className={FIELD_CLASS} value={change.sessionId} onChange={e => setChange({ ...change, sessionId: e.target.value })}>
-                  <option value="">—</option>{sessionOptions}
-                </select>
-              </label>
+              <BookingPicker key={change.booking.id} kind="sessions" label="New session" catalog={catalog} value={change.sessionId}
+                onChange={sessionId => setChange({ ...change, sessionId })} />
             ) : <span />}
             <label className="text-sm">Reason<input required className={FIELD_CLASS} value={change.reason} onChange={e => setChange({ ...change, reason: e.target.value })} /></label>
-            <div className="flex items-end gap-2"><ActionButton type="submit" pending={changing}>Apply</ActionButton><Button type="button" variant="outline" onClick={() => setChange(null)}>Close</Button></div>
+            <div className="flex items-end gap-2 md:justify-end"><ActionButton type="submit" pending={changing}>Apply</ActionButton><Button type="button" variant="outline" onClick={() => setChange(null)}>Close</Button></div>
           </form>
         )}
+        </div>
       </section>
 
-      <section aria-labelledby="notices" className="space-y-2">
-        <h2 id="notices" className="font-semibold">Coach notifications</h2>
+      <section aria-labelledby="notices" className={PANEL_CLASS}>
+        <header className={PANEL_HEADER_CLASS}><h2 id="notices" className="font-semibold">Coach notifications</h2></header>
+        <div className="space-y-2 p-4">
         {data.notifications.length === 0 ? <p className={muted}>No notifications yet.</p> : data.notifications.map(n => (
           <details key={n.id} className="rounded-lg border border-border p-2 text-sm">
             <summary className="cursor-pointer"><Status value={n.status} /> {n.event} · {n.coaches?.name ?? 'Coach group'} · {malaysiaTime(n.created_at)}</summary>
@@ -226,6 +235,7 @@ export function TrialsView() {
             )}
           </details>
         ))}
+        </div>
       </section>
     </div>
   )

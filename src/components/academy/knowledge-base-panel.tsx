@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 import { Search } from 'lucide-react'
 import { toast } from 'sonner'
@@ -9,15 +10,19 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useCan } from '@/hooks/use-can'
 import { useTableRefresh } from '@/hooks/use-table-refresh'
 import { KNOWLEDGE_CATEGORIES, KNOWLEDGE_LANGUAGES } from '@/lib/ai/knowledge-meta'
+import { WHOLE_KNOWLEDGE_CHARS } from '@/lib/ai/knowledge-search'
+import { isBlankTemplate } from '@/lib/academy/views'
 import { cn } from '@/lib/utils'
 import { ActionButton } from './action-button'
 import { api, FIELD_CLASS, malaysiaTime } from './api'
+import { Notice } from './notice'
 
-type Doc = { id: string; title: string; content: string; category: string; language: string | null; enabled: boolean; updated_at: string }
+type Doc = { id: string; title: string; content: string; category: string; language: string | null; enabled: boolean; updated_at: string; index_state: string }
 type Test = { id: string; question: string; status: string; reply: string | null; handoff: string | null; sources: { title: string }[]; created_at: string }
 type Draft = { id: string | null; title: string; content: string; category: string; language: string; enabled: boolean }
 
 const CATEGORY: Record<string, string> = { FAQ: 'FAQ', POLICY: 'Policy', CLASS: 'Class info', GENERAL: 'General' }
+const INDEX_LABEL: Record<string, string> = { PENDING: 'Index pending', KEYWORD_ONLY: 'Keywords only', FAILED: 'Index failed' }
 const LANGUAGE: Record<string, string> = { en: 'English', zh: '中文', ms: 'Bahasa Melayu' }
 const LIVE_TABLES = ['ai_knowledge_documents', 'ai_test_questions'] as const
 const EMPTY: Draft = { id: null, title: '', content: '', category: 'FAQ', language: '', enabled: true }
@@ -61,6 +66,7 @@ export function KnowledgeBasePanel() {
     toast.success(`Search by meaning is on${done?.reindexed !== undefined ? `; ${done.reindexed} documents re-indexed` : ''}`)
   }
 
+  const sendsAll = docs !== null && docs.filter(d => d.enabled).reduce((total, d) => total + d.content.length, 0) <= WHOLE_KNOWLEDGE_CHARS
   const needle = filter.trim().toLowerCase()
   const visible = docs?.filter(d => (!category || d.category === category)
     && (!needle || d.title.toLowerCase().includes(needle) || d.content.toLowerCase().includes(needle)))
@@ -79,8 +85,19 @@ export function KnowledgeBasePanel() {
     await load()
   }
 
+  const blank = docs?.filter(d => isBlankTemplate(d.content)) ?? []
+
   return (
     <section aria-label="Knowledge base" className="space-y-6">
+      {canEdit && blank.length > 0 && (
+        <Notice>
+          <p className="w-full">{blank.length === 1 ? '1 document still has' : `${blank.length} documents still have`} unanswered questions, so the AI cannot answer them. Fill in the answers and tick “AI uses it”.</p>
+          <div className="flex flex-wrap gap-1">
+            {blank.map(d => <Button key={d.id} size="sm" variant="outline" onClick={() => setEditing({ ...d, language: d.language ?? '' })}>{d.title}</Button>)}
+          </div>
+        </Notice>
+      )}
+      {canEdit && <p className="text-sm text-muted-foreground">Bringing pages over from Notion? <Link href="/academy?tab=knowledge" className="underline">Open Notion import</Link>.</p>}
       <div className="space-y-3 rounded-lg border border-border p-4">
         <div>
           <h2 className="text-sm font-medium">Try a question</h2>
@@ -100,9 +117,11 @@ export function KnowledgeBasePanel() {
         )}
         {tests.length > 0 && (
           <ul className="space-y-2">
-            {tests.map(t => (
+            {tests.map((t, index) => (
               <li key={t.id} className="rounded-md bg-muted/50 p-3 text-sm">
-                <p className="font-medium">{t.question}</p>
+                <details open={index === 0}>
+                <summary className="cursor-pointer font-medium">{t.question}</summary>
+                <div className="max-w-prose">
                 {t.status === 'PENDING' || t.status === 'PROCESSING'
                   ? <p role="status" className="text-muted-foreground motion-safe:animate-pulse">AI is answering…</p>
                   : t.status === 'FAILED'
@@ -118,6 +137,8 @@ export function KnowledgeBasePanel() {
                     {t.sources.length ? `Used: ${[...new Set(t.sources.map(s => s.title))].join(' · ')}` : 'No knowledge document matched.'}
                   </p>
                 )}
+                </div>
+                </details>
               </li>
             ))}
           </ul>
@@ -126,14 +147,18 @@ export function KnowledgeBasePanel() {
 
       {canEdit && semantic !== null && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border p-3 text-sm">
-          <span className="font-medium">Search:</span>
-          <span className="text-muted-foreground">{semantic ? 'by meaning and keywords' : 'keywords only'}</span>
+          <span className="font-medium">Document search</span>
+          <span className="text-muted-foreground">
+            {sendsAll
+              ? `not needed: every reply gets all documents, up to ${WHOLE_KNOWLEDGE_CHARS.toLocaleString('en')} characters`
+              : semantic ? 'by meaning and keywords' : 'keywords only'}
+          </span>
           <div className="flex-1" />
           {semantic ? (
             <ActionButton size="sm" variant="ghost" onClick={async () => {
               if (window.confirm('Turn off search by meaning? The AI falls back to keyword search.')) await setKey(null)
             }}>Turn off</ActionButton>
-          ) : (
+          ) : !sendsAll && (
             <form className="flex w-full gap-2 sm:w-auto" onSubmit={async e => { e.preventDefault(); await setKey(embeddingsKey) }}>
               <input type="password" autoComplete="off" aria-label="OpenCode Go key for search by meaning" placeholder="OpenCode Go key"
                 value={embeddingsKey} onChange={e => setEmbeddingsKey(e.target.value)} className={cn(FIELD_CLASS, 'sm:w-64')} />
@@ -153,7 +178,7 @@ export function KnowledgeBasePanel() {
             <option value="">All categories</option>
             {KNOWLEDGE_CATEGORIES.map(c => <option key={c} value={c}>{CATEGORY[c]}</option>)}
           </select>
-          {visible && <span role="status" className="text-sm text-muted-foreground tabular-nums">{visible.length} documents</span>}
+          {visible && <span role="status" className="text-sm text-muted-foreground tabular-nums">{visible.length} {visible.length === 1 ? 'document' : 'documents'}</span>}
           <div className="flex-1" />
           {canEdit && <Button onClick={() => setEditing(EMPTY)}>Add document</Button>}
         </div>
@@ -177,7 +202,7 @@ export function KnowledgeBasePanel() {
                 <TableBody>
                   {visible.map(d => (
                     <TableRow key={d.id} className={d.enabled ? undefined : 'text-muted-foreground'}>
-                      <TableCell className="max-w-40 truncate sm:max-w-72" title={d.title}>{d.title}</TableCell>
+                      <TableCell className="max-w-40 truncate sm:max-w-72" title={d.title}>{d.title}{d.enabled && INDEX_LABEL[d.index_state] && <span className="ml-2 text-xs text-muted-foreground">{INDEX_LABEL[d.index_state]}</span>}</TableCell>
                       <TableCell className="hidden sm:table-cell">{CATEGORY[d.category] ?? d.category}</TableCell>
                       <TableCell className="hidden sm:table-cell">{d.language ? LANGUAGE[d.language] : 'Any'}</TableCell>
                       <TableCell>

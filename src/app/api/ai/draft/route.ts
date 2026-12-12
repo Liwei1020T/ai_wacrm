@@ -1,27 +1,23 @@
 import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
-import { loadAiConfig } from '@/lib/ai/config'
 import { buildConversationContext } from '@/lib/ai/context'
-import { retrieveKnowledge } from '@/lib/ai/knowledge'
-import { generateReply } from '@/lib/ai/generate'
-import { buildSystemPrompt } from '@/lib/ai/defaults'
-import { latestUserMessage } from '@/lib/ai/query'
-import { logAiUsage } from '@/lib/ai/usage'
 import { supabaseAdmin } from '@/lib/ai/admin-client'
-import { AiError } from '@/lib/ai/types'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('Api')
 
+const WAIT_MS = 45_000
+const POLL_MS = 700
+
+const fail = (error: string, status: number, code: string) => NextResponse.json({ error, code }, { status })
+
 /**
  * POST /api/ai/draft  (agent+)
- *
  * Body: { conversation_id }
  * Returns: { draft } — a suggested reply for the agent to edit + send.
  *
- * Uses the account's configured provider/key (BYO). Read-only: it never
- * sends or stores anything, just hands text back to the composer.
+ * Read-only for the chat: it never sends anything, just hands text back to the composer.
  */
 export async function POST(request: Request) {
   try {
@@ -61,82 +57,37 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: t('common.conversationNotFound') }, { status: 404 })
     }
 
-    const config = await loadAiConfig(supabase, accountId).catch((err) => {
-      // Decrypt failure — surface distinctly from "not configured".
-      console.error('[ai/draft] loadAiConfig error:', err)
-      throw new AiError(t('ai.storedKeyUndecryptable'), {
-        code: 'key_decrypt_failed',
-        status: 400,
-      })
-    })
-    if (!config) {
-      return NextResponse.json(
-        {
-          error: t('ai.notConfigured'),
-          code: 'ai_not_configured',
-        },
-        { status: 400 },
-      )
-    }
-
     const messages = await buildConversationContext(supabase, conversationId)
     // Nothing to draft from — a brand-new thread with no customer text
     // would otherwise produce a nonsensical reply-to-nothing.
-    if (messages.length === 0) {
-      return NextResponse.json(
-        {
-          error: t('ai.noMessages'),
-          code: 'no_messages',
-        },
-        { status: 400 },
-      )
+    if (!messages.some((m) => m.role === 'user')) {
+      return NextResponse.json({ error: t('ai.noMessages'), code: 'no_messages' }, { status: 400 })
     }
 
-    // Ground the draft in the account's knowledge base (best-effort —
-    // returns [] when there's no KB or retrieval fails).
-    const knowledge = await retrieveKnowledge(
-      supabase,
-      accountId,
-      config,
-      latestUserMessage(messages),
-    )
+    // The worker writes the draft with the same model, rules and data as the automatic replies (migration 126).
+    const db = supabaseAdmin()
+    const queued = await db
+      .from('ai_test_questions')
+      .insert({ account_id: accountId, created_by: userId, question: 'Inbox draft', conversation_id: conversationId })
+      .select('id')
+      .single()
+    if (queued.error || !queued.data) return fail('The AI could not write a draft. Try again.', 500, 'draft_failed')
 
-    const systemPrompt = buildSystemPrompt({
-      userPrompt: config.systemPrompt,
-      mode: 'draft',
-      knowledge,
-    })
-
-    const { text, usage } = await generateReply({ config, systemPrompt, messages })
-
-    // Record spend on the account's BYO key. Best-effort + via the
-    // service role (the log has no `authenticated` INSERT policy). This
-    // must not fail or delay the draft the agent is waiting on, so:
-    //  - the whole thing is wrapped (constructing the admin client throws
-    //    if the service-role key is unset — that must not 500 the draft);
-    //  - it's fire-and-forget (`void`), not awaited, so the response
-    //    isn't held for a DB round-trip.
-    try {
-      void logAiUsage(supabaseAdmin(), {
-        accountId,
-        conversationId,
-        mode: 'draft',
-        provider: config.provider,
-        model: config.model,
-        usage,
-      })
-    } catch (logErr) {
-      console.error('[ai/draft] usage log skipped:', logErr)
+    let answer: { status: string; reply: string | null; handoff: string | null } | null = null
+    const deadline = Date.now() + WAIT_MS
+    while (Date.now() < deadline && answer?.status !== 'DONE' && answer?.status !== 'FAILED') {
+      await new Promise((resolve) => setTimeout(resolve, POLL_MS))
+      const read = await db.from('ai_test_questions').select('status, reply, handoff').eq('id', queued.data.id).maybeSingle()
+      answer = read.data
     }
+    await db.from('ai_test_questions').delete().eq('id', queued.data.id)
 
-    return NextResponse.json({ draft: text })
+    if (answer?.reply) return NextResponse.json({ draft: answer.reply })
+    if (answer?.handoff) return fail(`The AI would pass this chat to a person (${answer.handoff}). Please write the reply yourself.`, 422, 'handoff')
+    return answer?.status === 'FAILED'
+      ? fail('The AI could not write a draft. Try again.', 502, 'draft_failed')
+      : fail('The AI took too long. Check that the reply worker is running.', 504, 'draft_timeout')
   } catch (err) {
-    if (err instanceof AiError) {
-      return NextResponse.json(
-        { error: err.message, code: err.code },
-        { status: err.status },
-      )
-    }
     return toErrorResponse(err)
   }
 }

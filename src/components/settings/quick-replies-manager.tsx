@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
+import { META_ENABLED } from "@/lib/features";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -154,7 +155,7 @@ export function QuickRepliesManager() {
               className="flex items-start gap-3 rounded-lg border border-border bg-card p-3"
             >
               {qr.kind === "interactive" ? (
-                <Zap className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                <Zap className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
               ) : (
                 <MessageSquare className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
               )}
@@ -174,7 +175,7 @@ export function QuickRepliesManager() {
                   variant="ghost"
                   size="icon-sm"
                   onClick={() => remove(qr.id)}
-                  className="text-red-400 hover:bg-red-500/10 hover:text-red-300"
+                  className="text-red-700 hover:bg-red-500/10 hover:text-red-700"
                 >
                   <Trash2 className="h-4 w-4" />
                 </Button>
@@ -200,18 +201,20 @@ export function QuickRepliesManager() {
                   className="bg-muted text-foreground"
                 />
               </div>
-              <div className="flex gap-2">
-                <KindTab
-                  active={draft.kind === "text"}
-                  label={t("kindText")}
-                  onClick={() => setDraft({ ...draft, kind: "text" })}
-                />
-                <KindTab
-                  active={draft.kind === "interactive"}
-                  label={t("kindInteractive")}
-                  onClick={() => setDraft({ ...draft, kind: "interactive" })}
-                />
-              </div>
+              {META_ENABLED && (
+                <div className="flex gap-2">
+                  <KindTab
+                    active={draft.kind === "text"}
+                    label={t("kindText")}
+                    onClick={() => setDraft({ ...draft, kind: "text" })}
+                  />
+                  <KindTab
+                    active={draft.kind === "interactive"}
+                    label={t("kindInteractive")}
+                    onClick={() => setDraft({ ...draft, kind: "interactive" })}
+                  />
+                </div>
+              )}
               {draft.kind === "text" ? (
                 <Textarea
                   value={draft.content_text}

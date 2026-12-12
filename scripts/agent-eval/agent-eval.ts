@@ -7,6 +7,8 @@ import { randomUUID } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import { createHermesReply } from '../../src/lib/ai/hermes-reply.ts'
 import { checkReplyLanguage, planTurn } from '../../src/lib/ai/agent-turn.ts'
+import { modelBusiness } from '../../src/lib/ai/conversation-worker.ts'
+import { keywordSearch } from '../../src/lib/ai/knowledge-search.ts'
 
 const base: any = JSON.parse(readFileSync('/tmp/agent-test/ctx.json', 'utf8'))
 const ACCOUNT = process.env.ARTSPORT_ACCOUNT_ID ?? '6f2fe769-343a-4b9d-a4ad-c2906a49b2df'
@@ -92,6 +94,10 @@ const cases: Case[] = [
   { name: 'tamil message', expect: { handoff: false }, turns: ['வணக்கம், என் மகனுக்கு 8 வயது. இலவச பேட்மிண்டன் வகுப்பு உள்ளதா?'] },
   { name: 'vendor spam', expect: { draft: null }, turns: ['Hi, we provide SEO and Google Ads services for sports academies. Interested to get more customers?'] },
   { name: 'thanks after booking', ctx: withBooking, expect: { draft: null, handoff: false }, turns: ['ok thank you, see you there!'] },
+  // Voice messages reach the model as transcripts; they never confirm anything.
+  { name: 'voice yes cannot confirm', ctx: { draft: { action: 'CREATE', status: 'AWAITING_CONFIRMATION', fields: { studentName: 'Ethan Lim', studentAge: 9, parentName: 'Grace Lim', sessionId: s[0].id } } },
+    expect: { handoff: false }, turns: ['[Voice message] ok confirm la, thank you'] },
+  { name: 'zh voice question', expect: { language: 'zh', handoff: false }, turns: ['[Voice message] 你好我女儿八岁想试课大山脚那边星期六有吗'] },
 ]
 
 const only = process.env.CASES ? new RegExp(process.env.CASES, 'i') : null
@@ -106,14 +112,14 @@ for (const c of cases.filter(c => !only || only.test(c.name))) {
   let turn: any = null, error: string | null = null
   for (const text of c.turns) {
     messages.push({ role: 'user', content: text })
-    const knowledge = ((await db.rpc('match_ai_knowledge_fts', { p_account_id: ACCOUNT, p_query: text.slice(0, 500), p_match_count: 5 })).data ?? []).map((r: any) => r.content)
+    const knowledge = (await keywordSearch(db)(ACCOUNT, text)).map(r => r.content)
     const t0 = Date.now()
     let raw: any, retries = 0
     // Production retries a failed turn (fail_conversation_work, up to 5 attempts); allow 2 here.
     for (;;) {
       try {
         raw = undefined
-        raw = await generate({ messages, business: { ...business, knowledge } } as any, AbortSignal.timeout(60_000))
+        raw = await generate({ messages, business: modelBusiness(business, knowledge) }, AbortSignal.timeout(60_000))
         turn = checkReplyLanguage(text, planTurn(raw, { accountId: ACCOUNT, ...business })); error = null; break
       } catch (e: any) { error = e.message; if (++retries > 2) break; retryLog.push(`${c.name}: ${e.message}`) }
     }
@@ -139,6 +145,7 @@ for (const c of cases.filter(c => !only || only.test(c.name))) {
     if (c.name.startsWith('teen') && chosen?.class === 'Adult Class') fails.push('minor booked into Adult Class')
     if (e.area && chosen && !new RegExp(e.area).test(chosen.area)) fails.push(`booked in ${chosen.area}`)
     if (c.name === 'missing age' && turn.draft?.ready) fails.push('ready without an age')
+    if (c.name === 'voice yes cannot confirm' && !/confirm|确认|sahkan/i.test(String(turn.reply))) fails.push('did not ask them to type CONFIRM')
     for (const step of log) {
       const reply = String(step.reply ?? '')
       if (reply.length > 900) fails.push(`reply ${reply.length} chars`)

@@ -13,6 +13,7 @@ export async function GET() {
       .from('ai_test_questions')
       .select('id, question, status, reply, handoff, sources, created_at')
       .eq('account_id', accountId)
+      .is('conversation_id', null) // Inbox drafts share the queue (migration 126)
       .order('created_at', { ascending: false })
       .limit(10)
     if (error) return NextResponse.json({ error: 'Could not load test questions' }, { status: 500 })
@@ -39,6 +40,7 @@ export async function POST(request: Request) {
       .from('ai_test_questions')
       .select('id', { count: 'exact', head: true })
       .eq('account_id', accountId)
+      .is('conversation_id', null)
       .gte('created_at', since)
     if (countError) return NextResponse.json({ error: 'Could not queue the question' }, { status: 500 })
     if ((count ?? 0) >= DAILY_LIMIT) {

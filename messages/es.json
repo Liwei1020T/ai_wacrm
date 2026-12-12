@@ -55,6 +55,7 @@
     "pipelines": "Pipelines",
     "trials": "Clases de prueba",
     "academy": "Academia",
+    "aiAgents": "Agentes de IA",
     "broadcasts": "Difusiones",
     "automations": "Automatizaciones",
     "settings": "Configuración",
@@ -65,9 +66,6 @@
     "menuProfile": "Perfil",
     "menuSettings": "Configuración",
     "menuSignOut": "Cerrar sesión"
-  },
-  "ModeToggle": {
-    "switchMode": "Cambiar al modo {mode}"
   },
   "AccountAccess": {
     "unlinkedTitle": "Este usuario no está vinculado a una cuenta",
@@ -167,7 +165,10 @@
         "closing": "Ventanas de respuesta a punto de cerrar",
         "closingMeta": "Las respuestas gratuitas terminan en menos de 2 horas",
         "failed": "Mensajes fallidos",
-        "failedMeta": "Últimas 24 horas · ver por qué"
+        "failedMeta": "Últimas 24 horas · ver por qué",
+        "needsStaff": "Requiere personal",
+        "needsStaffMeta": "Transferidas por la IA",
+        "needsStaffNone": "Nada pendiente de la IA"
       },
       "failedDialog": {
         "title": "Mensajes fallidos",
@@ -198,7 +199,6 @@
           "30": "frente a los 30 días anteriores",
           "90": "frente a los 90 días anteriores"
         },
-        "noComparison": "Sin cambios",
         "new": "Nuevo",
         "better": "Mejor que antes",
         "worse": "Peor que antes",
@@ -312,10 +312,10 @@
             "description": "Vincula el número al que escriben tus clientes.",
             "action": "Conectar"
           },
-          "contacts": {
-            "title": "Añade tus contactos",
-            "description": "Importa un CSV, o los contactos se añaden cuando te escriben.",
-            "action": "Añadir contactos"
+          "venues": {
+            "title": "Añade direcciones de las sedes",
+            "description": "Las familias reciben la dirección y el enlace al mapa en la confirmación y el recordatorio.",
+            "action": "Abrir sedes"
           },
           "template": {
             "title": "Consigue una plantilla aprobada",
@@ -353,10 +353,15 @@
   },
   "Inbox": {
     "page": {
-      "whatsappNotConnected": "WhatsApp® no está conectado. Ve a Configuración para conectar tu cuenta."
+      "whatsappNotConnected": "WhatsApp no está conectado.",
+      "wahaOffline": "La sesión de WhatsApp está desconectada, así que no llegan mensajes.",
+      "fixConnection": "Arreglar conexión",
+      "askAdmin": "Pide a un administrador que la reconecte."
     },
     "conversationList": {
-      "searchPlaceholder": "Buscar conversaciones…",
+      "searchPlaceholder": "Buscar por nombre, teléfono o mensaje…",
+      "phoneSearchRefine": "Hay más resultados. Introduce más dígitos para acotar la búsqueda.",
+      "phoneSearchFailed": "No se pudo buscar por teléfono. Cambia la búsqueda para reintentar.",
       "filterAll": "Todas",
       "filterUnread": "Sin leer",
       "filterWaiting": "Esperan respuesta",
@@ -371,7 +376,15 @@
       "clearAll": "Limpiar todo",
       "noConversations": "No se encontraron conversaciones",
       "noMessagesYet": "Aún no hay mensajes",
-      "unknown": "Desconocido"
+      "unknown": "Contacto desconocido",
+      "filterStaff": "Con el equipo",
+      "handledByStaff": "Equipo",
+      "handledByAi": "IA",
+      "enableAlerts": "Activar avisos de escritorio para mensajes nuevos",
+      "emptyFilter": "Nada en «{filter}»",
+      "showAll": "Ver todos los chats",
+      "filterNeedsStaff": "Requiere personal",
+      "needsStaff": "Requiere personal"
     },
     "messageThread": {
       "backToConversations": "Volver a las conversaciones",
@@ -400,7 +413,7 @@
       "today": "Hoy",
       "yesterday": "Ayer",
       "customer": "Cliente",
-      "unknown": "Desconocido",
+      "unknown": "Contacto desconocido",
       "sendFailed": "Error al enviar: {reason}",
       "sendTemplateFailed": "Error al enviar la plantilla: {reason}",
       "waitForSending": "Espera a que el mensaje termine de enviarse",
@@ -418,7 +431,7 @@
       "noCustomerMessages": "Sin mensajes del cliente"
     },
     "composer": {
-      "draftHint": "Toca ✨ para redactar una respuesta con IA; puedes editarla antes de enviarla",
+      "draftHint": "Toca el lápiz para redactar una respuesta con IA; puedes editarla antes de enviarla",
       "sessionExpiredHint": "La sesión de 24 horas expiró. Usa una plantilla para retomar el contacto.",
       "templates": "Plantillas",
       "readOnlyPlaceholder": "Solo lectura: los observadores pueden navegar, pero no responder",
@@ -460,7 +473,8 @@
         "document": "documento",
         "audio": "audio"
       },
-      "uploadFailed": "Falló la carga."
+      "uploadFailed": "Falló la carga.",
+      "noButtonsOnWaha": "Este chat no puede enviar mensajes con botones"
     },
     "bubble": {
       "photo": "Foto",
@@ -480,7 +494,8 @@
       "downloadFailed": "No se pudo descargar el adjunto",
       "viewImage": "Ver imagen",
       "expandVideo": "Ampliar video",
-      "imageAlt": "Imagen compartida"
+      "imageAlt": "Imagen compartida",
+      "editAndResend": "Editar y reenviar"
     },
     "mediaViewer": {
       "counter": "{index} de {total}",
@@ -538,14 +553,14 @@
       "contactInfo": "Información del contacto",
       "tags": "Etiquetas",
       "notes": "Notas",
-      "deals": "Negocios",
       "noTags": "Sin etiquetas",
       "addTags": "Añadir etiquetas",
       "availableTags": "Etiquetas disponibles",
       "noAvailableTags": "Aún no se han creado etiquetas.",
       "removeTag": "Quitar {tag}",
       "tagUpdateFailed": "No se pudieron actualizar las etiquetas del contacto.",
-      "noDeals": "Sin negocios",
+      "copyPhone": "Copiar número",
+      "addNote": "Añadir nota",
       "addNotePlaceholder": "Agregar una nota…"
     },
     "aiBanner": {
@@ -562,8 +577,8 @@
   "Contacts": {
     "page": {
       "title": "Contactos",
-      "subtitle": "Administra tu lista de contactos. {count} contactos en total.",
-      "subtitleZero": "Administra tu lista de contactos.",
+      "subtitle": "Padres e interesados de WhatsApp · {count, plural, one {# contacto} other {# contactos}}",
+      "subtitleZero": "Padres e interesados de WhatsApp",
       "customFieldsBtn": "Campos personalizados",
       "selectAllOnPage": "Seleccionar todos los contactos de esta página",
       "importBtn": "Importar",
@@ -587,7 +602,7 @@
       "noContactsMatch": "Ningún contacto coincide con tus filtros.",
       "noContactsYet": "Aún no hay contactos.",
       "addFirstContact": "Agrega tu primer contacto",
-      "unnamed": "Sin nombre",
+      "unnamed": "Contacto desconocido",
       "editAction": "Editar",
       "deleteAction": "Eliminar",
       "showingPagination": "Mostrando {start}-{end} de {total}",
@@ -649,10 +664,8 @@
         "activity": "Actividad",
         "notes": "Notas",
         "custom": "Campos personalizados",
-        "deals": "Negocios",
         "tags": "Etiquetas",
         "noTags": "Sin etiquetas",
-        "noDeals": "Sin negocios",
         "addNotePlaceholder": "Agregar una nota…"
       },
       "actions": {
@@ -661,7 +674,7 @@
         "delete": "Eliminar"
       },
       "contactInfo": "Información del contacto",
-      "unnamed": "Desconocido",
+      "unnamed": "Contacto desconocido",
       "contactDetailsDesc": "Datos del contacto",
       "name": "Nombre",
       "phone": "Teléfono",
@@ -681,9 +694,6 @@
         "placeholder": "Escribe una nota…",
         "save": "Agregar nota",
         "noNotes": "Aún no hay notas."
-      },
-      "dealsTab": {
-        "noDeals": "Aún no hay negocios"
       },
       "tagsTab": {
         "clickTagDesc": "Haz clic en una etiqueta para agregarla o quitarla de este contacto.",
@@ -1636,6 +1646,7 @@
     "overview": {
       "notSetup": "Aún sin configurar",
       "connected": "Conectado",
+      "wahaConnected": "Conectado (WAHA)",
       "needsReconnecting": "Necesita reconectarse",
       "viewTeamMembers": "Ver miembros del equipo",
       "membersCount": "{count} {count, plural, =1 {miembro} other {miembros}}",
@@ -1646,7 +1657,6 @@
       "tagsAndFields": "Etiquetas y campos personalizados",
       "tagsCount": "{count} {count, plural, =1 {etiqueta} other {etiquetas}}",
       "fieldsCount": "{count} {count, plural, =1 {campo personalizado} other {campos personalizados}}",
-      "appearance": "modo {mode} · acento {theme}",
       "yourAccount": "Tu cuenta",
       "loading": "Cargando…"
     },
@@ -1699,7 +1709,7 @@
       "done": "Listo",
       "dialogTitle": "Invitar a un compañero",
       "networkError": "No se pudo conectar con el servidor. ¿Intentar de nuevo?",
-      "fallbackAccountName": "nuestra cuenta de wacrm",
+      "fallbackAccountName": "nuestra cuenta de Art Sport CRM",
       "dialogDesc": "Genera un enlace de invitación de un solo uso. Compártelo por WhatsApp, Slack o el canal que prefieras; no se necesita servicio de correo.",
       "roleLabel": "Rol",
       "validForLabel": "Enlace válido por",
@@ -1716,7 +1726,7 @@
       "labelTooLong": "La etiqueta debe tener {max} caracteres o menos",
       "copied": "Enlace de invitación copiado",
       "clipboardBlocked": "Portapapeles bloqueado: copia el enlace manualmente",
-      "whatsappMessage": "Únete a {accountName} en wacrm con este enlace (válido por {expiresInDays} días): {url}",
+      "whatsappMessage": "Únete a {accountName} en Art Sport CRM con este enlace (válido por {expiresInDays} días): {url}",
       "createFailed": "No se pudo crear la invitación"
     },
     "tagsAndFields": {
@@ -1837,8 +1847,8 @@
       "saveResubmit": "Guardar y reenviar",
       "submitApproval": "Enviar para aprobación",
       "deleteDialogTitle": "¿Eliminar plantilla?",
-      "deleteMetaDesc": "\"{name}\" se eliminará de Meta y de wacrm. Las difusiones activas que usen esta plantilla empezarán a fallar en su próximo envío. No se puede deshacer.",
-      "deleteLocalDesc": "\"{name}\" se eliminará de wacrm. Nunca se envió a Meta, así que no hace falta limpieza remota.",
+      "deleteMetaDesc": "\"{name}\" se eliminará de Meta y de Art Sport CRM. Las difusiones activas que usen esta plantilla empezarán a fallar en su próximo envío. No se puede deshacer.",
+      "deleteLocalDesc": "\"{name}\" se eliminará de Art Sport CRM. Nunca se envió a Meta, así que no hace falta limpieza remota.",
       "deleting": "Eliminando…",
       "delete": "Eliminar",
       "toastLoadFailed": "Error al cargar las plantillas",
@@ -1890,7 +1900,7 @@
       "notConnected": "No conectado",
       "connectedDesc": "Tu token de acceso se autentica con Meta. Revisa el estado de registro abajo para saber si los webhooks están realmente conectados.",
       "notConnectedDesc": "Configura abajo tus credenciales de la API de Meta para conectar tu cuenta de WhatsApp Business.",
-      "registered": "Registrado: Meta entregará los eventos a wacrm",
+      "registered": "Registrado: Meta entregará los eventos a Art Sport CRM",
       "notRegistered": "No registrado: Meta no entregará eventos",
       "verifyWithMeta": "Verificar con Meta",
       "subscribedSince": "Suscrito desde {date}. Haz clic en Verificar con Meta si los eventos dejan de llegar.",
@@ -1915,7 +1925,7 @@
       "twoStepPin": "PIN de verificación en dos pasos",
       "optional": "(opcional)",
       "pinPlaceholder": "PIN de 6 dígitos del Administrador de WhatsApp de Meta",
-      "pinHint": "Solo se necesita para recibir mensajes entrantes en un número de producción. Configúralo en Meta Business Manager → Cuentas de WhatsApp → Números de teléfono → Verificación en dos pasos y pégalo aquí para que wacrm pueda suscribir el número; de lo contrario, Meta envía los eventos entrantes a la última app que reclamó el número (el síntoma que afecta a segundos números bajo una WABA compartida). Los números de prueba de Meta no tienen PIN y ya vienen registrados: déjalo en blanco para ellos. Dejarlo en blanco también mantiene intacto un registro existente.",
+      "pinHint": "Solo se necesita para recibir mensajes entrantes en un número de producción. Configúralo en Meta Business Manager → Cuentas de WhatsApp → Números de teléfono → Verificación en dos pasos y pégalo aquí para que Art Sport CRM pueda suscribir el número; de lo contrario, Meta envía los eventos entrantes a la última app que reclamó el número (el síntoma que afecta a segundos números bajo una WABA compartida). Los números de prueba de Meta no tienen PIN y ya vienen registrados: déjalo en blanco para ellos. Dejarlo en blanco también mantiene intacto un registro existente.",
       "webhookTitle": "Configuración del webhook",
       "webhookDesc": "Usa esta URL como callback del webhook en el panel de la app de Meta.",
       "webhookUrl": "URL de callback del webhook",
@@ -1989,7 +1999,6 @@
       "overview": "Resumen",
       "profile": "Tu perfil",
       "security": "Acceso y seguridad",
-      "appearance": "Apariencia",
       "whatsapp": "WhatsApp",
       "templates": "Plantillas",
       "quick-replies": "Respuestas rápidas",
@@ -2056,47 +2065,6 @@
       "signOutFailed": "Error al cerrar sesión: {message}",
       "avatarAlt": "Avatar",
       "fullNamePlaceholder": "María García"
-    },
-    "appearance": {
-      "title": "Apariencia",
-      "description": "Define el modo y el color de acento que se usan en toda la app. Se guarda en este dispositivo; pruébalo, cambia al instante.",
-      "mode": "Modo",
-      "colorMode": "Modo de color",
-      "useMode": "Usar el modo {mode}",
-      "active": "Activo",
-      "accentColor": "Color de acento",
-      "useTheme": "Usar el tema {name}",
-      "themeId": "ID del tema: {id}",
-      "modes": {
-        "light": "claro",
-        "dark": "oscuro"
-      },
-      "themes": {
-        "court": {
-          "name": "Pista",
-          "tagline": "Predeterminado de Art Sport: verde de pista de bádminton."
-        },
-        "violet": {
-          "name": "Violeta",
-          "tagline": "Transmite confianza con un toque divertido."
-        },
-        "emerald": {
-          "name": "Esmeralda",
-          "tagline": "Evoca crecimiento y mensajería sin copiar el verde de WhatsApp."
-        },
-        "cobalt": {
-          "name": "Azul cobalto",
-          "tagline": "Un azul sobrio y tranquilo para aplicaciones empresariales."
-        },
-        "amber": {
-          "name": "Ámbar",
-          "tagline": "Cálido y cercano: ideal para equipos de pequeñas y medianas empresas."
-        },
-        "rose": {
-          "name": "Rosa",
-          "tagline": "Atrevido y moderno: para marcas de consumo, creadores y estilo de vida."
-        }
-      }
     },
     "security": {
       "title": "Acceso y seguridad",
@@ -2193,7 +2161,7 @@
     },
     "aiConfig": {
       "title": "Configuración del agente",
-      "description": "Usa tu propia clave de OpenAI, Anthropic o de una API compatible con OpenAI. wacrm llama al proveedor directamente con tu clave, sin cargos de IA por puesto, y tus datos siguen siendo tuyos. Esto impulsa las respuestas redactadas por IA, el bot de respuesta automática y el Playground.",
+      "description": "Usa tu propia clave de OpenAI, Anthropic o compatible para los borradores y el área de pruebas.",
       "adminOnlyConfig": "Solo los administradores y propietarios pueden cambiar la configuración de IA.",
       "loadFailed": "Error al cargar la configuración de IA",
       "providerAndKey": "Proveedor y clave",
@@ -2212,9 +2180,9 @@
       "embeddingsHint": "Una clave de OpenAI que se usa solo para generar embeddings de tu base de conocimiento (text-embedding-3-small){sameKeyText}. Déjala en blanco para usar búsqueda por palabras clave. Bórrala para desactivar la búsqueda semántica.",
       "sameKeyText": ": puede ser la misma clave de arriba",
       "behaviour": "Comportamiento",
-      "behaviourDesc": "Cuéntale al asistente sobre tu negocio: productos, tono, qué puede y qué no puede prometer. Este contexto alimenta tanto los borradores como las respuestas automáticas.",
+      "behaviourDesc": "Lo que el asistente de borradores debe saber y cómo debe sonar.",
       "businessContext": "Contexto del negocio e instrucciones",
-      "promptPlaceholder": "p. ej. Somos Acme, una tienda de equipos para café. Sé cálido y conciso. Nunca des precios ni fechas de entrega; deriva a una persona para eso.",
+      "promptPlaceholder": "p. ej. Somos una academia de bádminton. Sé amable y breve. Comprueba horarios y precios antes de prometerlos.",
       "enableAssistant": "Activar asistente de IA",
       "enableAssistantDesc": "Interruptor general. Activa el botón “Redactar con IA” en la bandeja de entrada.",
       "autoReply": "Responder automáticamente a mensajes entrantes",
@@ -2235,7 +2203,8 @@
       "providerOpenAiCompatible": "API compatible con OpenAI",
       "baseUrl": "URL base",
       "baseUrlHint": "URL base de la API compatible con OpenAI, por ejemplo https://api.groq.com/openai/v1. /chat/completions se añade automáticamente, salvo que incluyas esa ruta.",
-      "missingBaseUrl": "Introduce la URL base de la API compatible con OpenAI."
+      "missingBaseUrl": "Introduce la URL base de la API compatible con OpenAI.",
+      "loading": "Cargando…"
     },
     "aiKnowledge": {
       "loadFailed": "Error al cargar la base de conocimiento",
@@ -2396,7 +2365,7 @@
   },
   "Agents": {
     "title": "Agentes de IA",
-    "description": "Tu agente de IA con clave propia: configúralo y pruébalo en el playground antes de que responda a los clientes en la bandeja de entrada.",
+    "description": "Borradores de respuesta para el personal en la bandeja. Las respuestas de WhatsApp a los padres se configuran en <link>Academy → AI settings</link>.",
     "tabPlayground": "Playground",
     "tabSetup": "Configuración",
     "tabUsage": "Uso",
@@ -2405,7 +2374,7 @@
       "subtitle": "— prueba respuestas como si fueras un cliente",
       "reset": "Reiniciar",
       "emptyTitle": "Envía un mensaje para ver cómo respondería tu agente.",
-      "emptyDesc": "Usa tu base de conocimiento y se comporta exactamente como el bot de respuesta automática, incluida la derivación.",
+      "emptyDesc": "Usa tu propia clave y base de conocimiento. Para probar la IA de WhatsApp, usa el cuadro de pruebas en Academy → Knowledge base.",
       "goToSetup": "¿Aún no está configurado? Ve a Configuración",
       "handoff": "Aquí derivaría la conversación a una persona",
       "thinking": "Pensando…",
@@ -2416,15 +2385,15 @@
     },
     "usage": {
       "title": "Uso de tokens",
-      "description": "Tokens gastados con la clave de tu proveedor por los borradores y el bot de respuesta automática. Solo conteos; aquí no se guarda contenido de mensajes.",
+      "description": "Tokens usados por las respuestas de WhatsApp, las preguntas de prueba y los borradores. Solo recuentos; aquí no se guarda el contenido de los mensajes.",
       "window": "Últimos {days} días",
       "loadFailed": "Error al cargar el uso",
       "empty": "Aún no hay uso de IA en los últimos {days} días.",
-      "emptyHint": "Esto se llena a medida que el asistente redacta y responde automáticamente.",
+      "emptyHint": "Se completa a medida que la IA responde y redacta.",
       "totalTokens": "Tokens totales",
       "llmCalls": "Llamadas al LLM",
-      "autoReply": "Respuesta automática",
-      "drafts": "Borradores",
+      "autoReply": "Respuestas de WhatsApp",
+      "drafts": "Borradores y pruebas",
       "tokens": "Tokens",
       "tokensPerDay": "Tokens por día",
       "byModel": "Por modelo",
@@ -2494,6 +2463,7 @@
     "description": "CRM de la academia Art Sport para WhatsApp."
   },
   "Currency": {
+    "MYR": "Ringgit malayo",
     "USD": "Dólar estadounidense",
     "EUR": "Euro",
     "GBP": "Libra esterlina",
@@ -2956,7 +2926,7 @@
       "wabaIdDigits": "El WhatsApp Business Account ID debe contener solo dígitos: cópialo de Meta → WhatsApp → API Setup.",
       "pinDigits": "El PIN debe tener exactamente 6 dígitos.",
       "validateFailed": "Error al validar la configuración",
-      "numberLinkedElsewhere": "Este número de WhatsApp ya está vinculado a otra cuenta en esta instancia. Cada número de teléfono solo puede conectarse a un usuario de wacrm.",
+      "numberLinkedElsewhere": "Este número de WhatsApp ya está vinculado a otra cuenta en esta instancia. Cada número de teléfono solo puede conectarse a un usuario de Art Sport CRM.",
       "encryptFailed": "Error al cifrar el token. Verifica que ENCRYPTION_KEY sea una cadena hexadecimal válida de 64 caracteres en tus variables de entorno.",
       "updateFailed": "Error al actualizar la configuración",
       "saveFailed": "Error al guardar la configuración",
@@ -3013,5 +2983,13 @@
       "metaApiStatus": "Error de la API de Meta: {status}",
       "syncFailed": "Error al sincronizar las plantillas"
     }
+  },
+  "ErrorPages": {
+    "errorTitle": "Algo salió mal",
+    "errorBody": "No se pudo mostrar la página. Inténtalo de nuevo; si sigue ocurriendo, avisa a quien administra el sistema.",
+    "retry": "Reintentar",
+    "notFoundTitle": "Página no encontrada",
+    "notFoundBody": "Esta dirección no lleva a ninguna parte de la aplicación.",
+    "home": "Ir al panel"
   }
 }

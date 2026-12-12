@@ -1,8 +1,10 @@
 "use client";
 
 import { Suspense, useState, useCallback, useEffect, useRef } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { isUuid } from "@/lib/api/v1/pagination";
 import { createClient } from "@/lib/supabase/client";
 import {
   CONVERSATION_SELECT,
@@ -10,11 +12,13 @@ import {
 } from "@/lib/inbox/conversations";
 import type { Conversation, Message, Contact, ConversationStatus } from "@/types";
 import { useRealtime } from "@/hooks/use-realtime";
+import { useCan } from "@/hooks/use-can";
 import { ConversationList } from "@/components/inbox/conversation-list";
 import { parseInboxFilter } from "@/lib/inbox/inbox-filters";
 import { MessageThread } from "@/components/inbox/message-thread";
 import { ContactSidebar } from "@/components/inbox/contact-sidebar";
 import { WifiOff } from "lucide-react";
+import { useWhatsAppHealth } from "@/components/dashboard/whatsapp-health-chip";
 import { cn } from "@/lib/utils";
 import {
   applyMessageUpdate,
@@ -27,10 +31,10 @@ import {
 // across reloads and sessions (device-scoped, like the theme prefs).
 const CONTACT_PANEL_STORAGE_KEY = "wacrm:inbox:contact-panel-open";
 
-// The width at which the contact panel fits beside the thread, matching the
-// `lg:` prefix on its wrapper below (Tailwind's `lg` is 64rem). Kept next to
-// the wrapper's breakpoint so the two can't quietly drift apart.
-const CONTACT_PANEL_MEDIA_QUERY = "(min-width: 64rem)";
+// The width at which the contact panel docks beside the thread (Tailwind's
+// `xl`, 80rem). Below it, list + panel + app nav leave the thread ~200px, so
+// between `lg` and `xl` the panel opens over the thread instead.
+const CONTACT_PANEL_MEDIA_QUERY = "(min-width: 80rem)";
 
 // `useSearchParams` (the `?c=<id>` deep link below) requires a Suspense
 // boundary or the production build bails to CSR and errors out. Thin
@@ -45,6 +49,7 @@ export default function InboxPage() {
 
 function InboxPageInner() {
   const t = useTranslations("Inbox.page");
+  const tThread = useTranslations("Inbox.messageThread");
   const router = useRouter();
   const searchParams = useSearchParams();
   /**
@@ -59,9 +64,9 @@ function InboxPageInner() {
     useState<Conversation | null>(null);
   const [activeContact, setActiveContact] = useState<Contact | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
-  const [whatsappConnected, setWhatsappConnected] = useState<boolean | null>(
-    null
-  );
+  // Meta, or the WAHA session when Meta is not set up (same source as the dashboard chip).
+  const whatsappHealth = useWhatsAppHealth();
+  const canFixConnection = useCan("edit-settings");
   /**
    * Bumped whenever we want children (ConversationList, MessageThread)
    * to refetch from the DB — used as a safety net against missed
@@ -106,7 +111,20 @@ function InboxPageInner() {
     return () => mq.removeEventListener?.("change", apply);
   }, []);
 
+  // Overlay mode (lg to xl): opened on demand, never remembered.
+  const [overlayOpen, setOverlayOpen] = useState(false);
+  useEffect(() => {
+    if (!overlayOpen) return;
+    const close = (e: KeyboardEvent) => e.key === "Escape" && setOverlayOpen(false);
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [overlayOpen]);
+
   const handleToggleContactPanel = useCallback(() => {
+    if (!panelFits) {
+      setOverlayOpen((prev) => !prev);
+      return;
+    }
     setContactPanelOpen((prev) => {
       const next = !prev;
       try {
@@ -116,7 +134,7 @@ function InboxPageInner() {
       }
       return next;
     });
-  }, []);
+  }, [panelFits]);
 
   // Fire the deep-link auto-select exactly once per URL — subsequent
   // list refreshes (realtime, manual refetch) must not snap the user
@@ -198,46 +216,6 @@ function InboxPageInner() {
     } finally {
       hydratingConvIdsRef.current.delete(convId);
     }
-  }, []);
-
-  // Check WhatsApp connection status on mount
-  useEffect(() => {
-    const checkConnection = async () => {
-      const supabase = createClient();
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      const user = session?.user;
-
-      if (!user) return;
-
-      // whatsapp_config is one-row-per-account post-multi-user, so
-      // the previous `.eq('user_id', user.id)` would miss the row
-      // for any teammate who didn't personally save the config —
-      // the "WhatsApp not connected" banner would show in the
-      // shared inbox even though the admin had it configured.
-      // Resolve account_id via the profile and query by that.
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("account_id")
-        .eq("user_id", user.id)
-        .maybeSingle();
-      const accountId = profile?.account_id as string | undefined;
-      if (!accountId) {
-        setWhatsappConnected(false);
-        return;
-      }
-
-      const { data } = await supabase
-        .from("whatsapp_config")
-        .select("status")
-        .eq("account_id", accountId)
-        .maybeSingle();
-
-      setWhatsappConnected(data?.status === "connected");
-    };
-
-    checkConnection();
   }, []);
 
   // Handle realtime message events
@@ -420,92 +398,39 @@ function InboxPageInner() {
     setResyncToken((n) => n + 1);
   }, []);
 
-  const handleConversationsLoaded = useCallback(
-    (loaded: Conversation[]) => {
-      setConversations(loaded);
-      // Resolve a pending deep-link here rather than in an effect — this
-      // is an event handler, so the setState calls below are allowed by
-      // react-hooks/set-state-in-effect. Runs once per ?c=<id> URL value
-      // via the ref, so realtime refreshes of the list can't snap the
-      // user back to the deep-linked thread after they've navigated.
-      if (
-        deepLinkConvId &&
-        autoSelectedForDeepLinkRef.current !== deepLinkConvId &&
-        loaded.length > 0
-      ) {
+  const activateConversation = useCallback((conversation: Conversation) => {
+    setActiveConversation(conversation);
+    setActiveContact(conversation.contact ?? null);
+    setMessages([]);
+    // MessageThread keeps the original count to issue the persistent unread reset.
+    setConversations((previous) => {
+      const read = { ...conversation, unread_count: 0 };
+      return previous.some((row) => row.id === read.id)
+        ? previous.map((row) => row.id === read.id ? { ...row, unread_count: 0 } : row)
+        : [...previous, read];
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!deepLinkConvId || !isUuid(deepLinkConvId) || autoSelectedForDeepLinkRef.current === deepLinkConvId) return;
+    let cancelled = false;
+    void createClient().from("conversations").select(CONVERSATION_SELECT).eq("id", deepLinkConvId).maybeSingle()
+      .then(({ data }) => {
+        if (cancelled || !data || autoSelectedForDeepLinkRef.current === deepLinkConvId) return;
         autoSelectedForDeepLinkRef.current = deepLinkConvId;
-        // If the deep-linked conversation is already the active one
-        // (e.g. because the user clicked it in the list and we
-        // router.replace()'d the URL, which made the ConversationList
-        // refetch and land us back here), do NOT re-apply it. Doing so
-        // would setMessages([]) on a thread whose messages have
-        // already been loaded by MessageThread — and because
-        // conversationId didn't change, MessageThread wouldn't
-        // refetch. The thread would read "No messages yet" until a
-        // full page reload rehydrated state from scratch.
-        if (activeConversation?.id === deepLinkConvId) return;
-        const match = loaded.find((c) => c.id === deepLinkConvId);
-        if (match) {
-          setActiveConversation(match);
-          setActiveContact(match.contact ?? null);
-          setMessages([]);
-          // Mirror the optimistic unread reset that handleSelectConversation
-          // does — the user just deep-linked into this conv, treat that the
-          // same as a click. Leaves activeConversation.unread_count alone so
-          // the MessageThread reset effect still fires the server UPDATE.
-          if (match.unread_count > 0) {
-            setConversations((prev) =>
-              prev.map((c) =>
-                c.id === match.id ? { ...c, unread_count: 0 } : c,
-              ),
-            );
-          }
-        }
-      }
-    },
-    [deepLinkConvId, activeConversation?.id]
-  );
+        activateConversation(normalizeConversation(data));
+      });
+    return () => { cancelled = true; };
+  }, [activateConversation, deepLinkConvId]);
 
   const handleSelectConversation = useCallback(
-    (conv: Conversation) => {
-      // Re-clicking the already-active conversation would clear the
-      // messages array, but the fetch effect in MessageThread only re-runs
-      // when conversationId changes — so messages would stay empty until
-      // the user navigated away and back. Bail out early instead.
-      if (activeConversation?.id === conv.id) return;
-      setActiveConversation(conv);
-      setActiveContact(conv.contact ?? null);
-      setMessages([]);
-      // Optimistically clear the unread badge for this conv. The
-      // server-side reset is fired by the unread-reset effect inside
-      // MessageThread (which reads activeConversation.unread_count, not
-      // the list copy — so we deliberately leave that intact below to
-      // keep the effect firing), and the realtime UPDATE that comes
-      // back will sync to 0 again as a no-op. Zeroing the list copy
-      // here means the user sees the badge disappear the instant they
-      // click instead of waiting for the round-trip — and it persists
-      // even if the realtime UPDATE is dropped.
-      setConversations((prev) =>
-        prev.map((c) =>
-          c.id === conv.id && c.unread_count > 0
-            ? { ...c, unread_count: 0 }
-            : c,
-        ),
-      );
-      // Record the selection on the deep-link ref BEFORE we change the
-      // URL. The router.replace below flips `deepLinkConvId`, which can
-      // in turn cause ConversationList to refetch and eventually call
-      // handleConversationsLoaded again. Without this line, the ref
-      // still points at the previous value, the auto-select block
-      // sees `ref !== deepLinkConvId`, fires a second time, and
-      // clobbers the messages MessageThread just fetched.
-      autoSelectedForDeepLinkRef.current = conv.id;
-      // Reflect the selection in the URL so a refresh lands the user
-      // back in the same thread, and so copy-paste links work. Use
-      // replace() to avoid polluting browser history with every click.
-      router.replace(`/inbox?c=${conv.id}`, { scroll: false });
+    (conversation: Conversation) => {
+      if (activeConversation?.id === conversation.id) return;
+      autoSelectedForDeepLinkRef.current = conversation.id;
+      activateConversation(conversation);
+      router.replace(`/inbox?c=${conversation.id}`, { scroll: false });
     },
-    [activeConversation?.id, router]
+    [activateConversation, activeConversation?.id, router],
   );
 
   // Mobile "back" — deselect the conversation so the list pane comes
@@ -587,19 +512,30 @@ function InboxPageInner() {
   const hasActiveConv = !!activeConversation;
 
   return (
-    <div className="-m-4 flex h-[calc(100vh-3.5rem)] flex-col overflow-hidden sm:-m-6">
+    <div className="-m-4 flex h-[calc(100dvh-3.5rem)] flex-col overflow-hidden sm:-m-6">
       {/* WhatsApp connection banner — in the flex column, not absolute,
           so it pushes the panels down instead of overlapping them. */}
-      {whatsappConnected === false && (
+      {whatsappHealth?.state === "disconnected" && (
         <div className="flex shrink-0 items-center justify-center gap-2 border-b border-amber-500/20 bg-amber-500/10 px-4 py-2">
-          <WifiOff className="h-4 w-4 text-amber-400" />
-          <p className="text-xs text-amber-400">
-            {t("whatsappNotConnected")}
+          <WifiOff className="h-4 w-4 text-amber-700" />
+          {/* The WAHA session and the Meta number are set up on different pages. */}
+          <p className="text-xs text-amber-700">
+            {t(whatsappHealth.provider === "WAHA" ? "wahaOffline" : "whatsappNotConnected")}{" "}
+            {canFixConnection ? (
+              <Link
+                href="/settings?tab=whatsapp"
+                className="font-medium underline"
+              >
+                {t("fixConnection")}
+              </Link>
+            ) : (
+              t("askAdmin")
+            )}
           </p>
         </div>
       )}
 
-      <div className="flex flex-1 overflow-hidden">
+      <div className="relative flex flex-1 overflow-hidden">
         {/* Left panel: Conversation list.
             Hidden on mobile when a conversation is selected so the
             thread can occupy the full width. Always visible on lg+. */}
@@ -613,7 +549,7 @@ function InboxPageInner() {
             activeConversationId={activeConversation?.id ?? null}
             onSelect={handleSelectConversation}
             conversations={conversations}
-            onConversationsLoaded={handleConversationsLoaded}
+            onConversationsLoaded={setConversations}
             resyncToken={resyncToken}
             initialFilter={parseInboxFilter(searchParams.get("filter"))}
           />
@@ -648,19 +584,32 @@ function InboxPageInner() {
             onBack={handleCloseConversation}
             resyncToken={resyncToken}
             onRefresh={handleManualRefresh}
-            contactPanelOpen={contactPanelOpen}
+            contactPanelOpen={panelFits ? contactPanelOpen : overlayOpen}
             onToggleContactPanel={handleToggleContactPanel}
           />
         </div>
 
-        {/* Right panel: Contact sidebar — desktop only, and only when the
-            agent hasn't collapsed it via the thread-header toggle (#258).
-            Below `lg` it isn't rendered at all (`panelFits`), so the
-            toggle — which is itself desktop-only — never affects it. */}
-        {contactPanelOpen && panelFits && (
-          <div className="hidden lg:block">
+        {/* Right panel: Contact sidebar. From `xl` it docks beside the thread
+            unless collapsed via the thread-header toggle (#258); from `lg`
+            to `xl` the same toggle opens it over the thread. Below `lg` it
+            never mounts, so phones skip its deals / notes / tags fetches. */}
+        {contactPanelOpen && panelFits && activeContact && (
+          <div className="hidden xl:block">
             <ContactSidebar contact={activeContact} />
           </div>
+        )}
+        {overlayOpen && !panelFits && activeContact && (
+          <>
+            <button
+              type="button"
+              aria-label={tThread("hideContactPanel")}
+              className="absolute inset-0 z-10 hidden cursor-default bg-foreground/10 lg:block"
+              onClick={() => setOverlayOpen(false)}
+            />
+            <div className="absolute inset-y-0 right-0 z-20 hidden shadow-lg lg:block">
+              <ContactSidebar contact={activeContact} />
+            </div>
+          </>
         )}
       </div>
     </div>

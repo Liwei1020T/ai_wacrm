@@ -43,7 +43,7 @@ export function TrialsCard({ stats }: { stats: TrialStats | null }) {
               <EmptyState icon={CalendarCheck} title={t('empty')} hint={t('emptyHint')} className="flex-1" />
             ) : (
               <ul className="divide-y divide-border text-sm">
-                {stats.upcoming.slice(0, 8).map((trial) => (
+                {stats.upcoming.map((trial) => (
                   <li key={trial.id} className="grid grid-cols-[8.5rem_minmax(0,1fr)] gap-3 py-2">
                     <span className="tabular-nums text-muted-foreground">{when.format(new Date(trial.startAt))}</span>
                     <span className="min-w-0">
@@ -59,8 +59,8 @@ export function TrialsCard({ stats }: { stats: TrialStats | null }) {
                 ))}
               </ul>
             )}
-            {stats.upcoming.length > 8 && (
-              <p className="text-xs text-muted-foreground">{t('more', { count: stats.upcoming.length - 8 })}</p>
+            {stats.upcomingTotal > stats.upcoming.length && (
+              <p className="text-xs text-muted-foreground">{t('more', { count: stats.upcomingTotal - stats.upcoming.length })}</p>
             )}
           </>
         )}

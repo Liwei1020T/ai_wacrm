@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { useEffect, useState } from 'react'
 import { Check } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 
@@ -13,7 +14,20 @@ import { useWhatsAppHealth } from './whatsapp-health-chip'
 export function SetupChecklist({ setup }: { setup: OverviewSetup }) {
   const t = useTranslations('Dashboard.overview.setup')
   const health = useWhatsAppHealth()
-  const steps = setupSteps({ ...setup, whatsappConnected: setup.whatsappConnected || health?.state === 'connected' })
+  const [venuesReady, setVenuesReady] = useState(false)
+  useEffect(() => {
+    let active = true
+    fetch('/api/academy/venues')
+      .then((res) => (res.ok ? (res.json() as Promise<{ rows: { active: boolean; address: string | null; maps_url: string | null }[] }>) : null))
+      .then((body) => {
+        if (active && body) setVenuesReady(body.rows.length > 0 && body.rows.every((v) => !v.active || (v.address && v.maps_url)))
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [])
+  const steps = setupSteps({ ...setup, whatsappConnected: setup.whatsappConnected || health?.state === 'connected' }, venuesReady)
   const done = steps.filter((s) => s.done).length
   const nextId = steps.find((s) => !s.done)?.id
 

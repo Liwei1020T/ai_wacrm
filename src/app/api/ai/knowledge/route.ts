@@ -23,7 +23,7 @@ export async function GET() {
     const { supabase, accountId } = await getCurrentAccount()
     const { data, error } = await supabase
       .from('ai_knowledge_documents')
-      .select('id, title, content, category, language, enabled, updated_at')
+      .select('id, title, content, category, language, enabled, updated_at, index_state')
       .eq('account_id', accountId)
       .order('updated_at', { ascending: false })
     if (error) {

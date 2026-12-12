@@ -46,7 +46,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { cn } from '@/lib/utils';
+import { cn, isComposing } from '@/lib/utils';
 import { type ValidationIssue } from '@/lib/flows/validate';
 import {
   NODE_META,
@@ -246,7 +246,7 @@ function KeywordsInput({
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') {
+        if (e.key === 'Enter' && !isComposing(e)) {
           e.preventDefault();
           commit();
         }
@@ -292,7 +292,7 @@ function TriggerPanel({
             }
           >
             <SelectTrigger aria-label={t('whenLabel')} className="bg-muted">
-              <SelectValue />
+              <SelectValue>{state.trigger_type === 'keyword' ? t('triggerKeywordTitle') : state.trigger_type === 'manual' ? t('triggerManualTitle') : t('triggerFirstInboundTitle')}</SelectValue>
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="keyword">
@@ -457,7 +457,7 @@ function NodeCard({
           )}
         </div>
         {hasError && (
-          <CircleAlert className="h-3.5 w-3.5 shrink-0 text-red-400" />
+          <CircleAlert className="h-3.5 w-3.5 shrink-0 text-red-700" />
         )}
         {expanded ? (
           <ChevronUp className="text-muted-foreground h-4 w-4" />
@@ -486,7 +486,7 @@ function NodeCard({
               variant="ghost"
               size="sm"
               onClick={onRemove}
-              className="text-red-400 hover:bg-red-500/10 hover:text-red-300"
+              className="text-red-700 hover:bg-red-500/10 hover:text-red-700"
             >
               <Trash2 className="h-3.5 w-3.5" />
               {t('removeNode')}

@@ -50,7 +50,7 @@ If the last command prints an empty line, apply the upstream migrations once on 
 )
 ```
 
-Use `dc stop` to stop the foundation and retain its volumes. Use the same command with the probes overlay and profiles selected to stop those services. For the running local instance, `SUPABASE_DOCKER_DIR` is `/private/tmp/artsport-v4-supabase.KJD7tQgg/source/docker`. Keep it available while this run is active.
+Use `dc stop` to stop the foundation and retain its volumes. Use the same command with the probes overlay and profiles selected to stop those services. For the running local instance, `SUPABASE_DOCKER_DIR` is `~/artsport-v4-supabase/source/docker` (its `.env` holds the only readable copy of the keys; never move it back under a temporary folder).
 
 ## Agent and channel probes
 

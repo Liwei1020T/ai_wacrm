@@ -8,6 +8,7 @@ export async function sendMetaAiReply(
   db: SupabaseClient,
   reply: { accountId: string; conversationId: string; phoneNumberId: string; text: string },
   signal: AbortSignal,
+  stillWanted: () => Promise<boolean> = async () => true,
 ): Promise<SendOutcome> {
   const conversation = await db.from('conversations').select('contact_id')
     .eq('id', reply.conversationId).eq('account_id', reply.accountId).maybeSingle()
@@ -31,6 +32,8 @@ export async function sendMetaAiReply(
   } catch {
     return { status: 'FAILED' }
   }
+
+  if (!await stillWanted()) return { status: 'FAILED' }
 
   try {
     const { messageId } = await sendTextMessage({

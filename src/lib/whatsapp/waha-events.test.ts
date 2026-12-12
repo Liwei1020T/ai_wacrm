@@ -59,3 +59,24 @@ it('keeps a location or contact card visible even without hasMedia', () => {
   expect(normalizeWahaEvent({ ...incoming, payload: { ...incoming.payload, body: '', _data: { message: { protocolMessage: {} } } } }, 'default'))
     .toBeNull()
 })
+
+it('carries the sender name, a visible phone and the media reference', () => {
+  const event = normalizeWahaEvent({
+    ...incoming,
+    payload: {
+      ...incoming.payload, hasMedia: true, body: 'court photo',
+      media: { url: 'http://localhost:3000/api/files/default/abc.jpeg', mimetype: 'image/jpeg', filename: null },
+      _data: { pushName: '  Mei Ling ', key: { remoteJidAlt: '60123456789@s.whatsapp.net' } },
+    },
+  }, 'default')
+  expect(event).toMatchObject({
+    kind: 'inbound', pushName: 'Mei Ling', phone: '60123456789', caption: 'court photo',
+    media: { url: 'http://localhost:3000/api/files/default/abc.jpeg', mimetype: 'image/jpeg' },
+  })
+  // A phone-number chat gives its own digits; nothing is invented when WhatsApp hides the number.
+  expect(normalizeWahaEvent({ ...incoming, payload: { ...incoming.payload, id: 'false_60111222333@c.us_x', from: '60111222333@c.us' } }, 'default'))
+    .toMatchObject({ phone: '60111222333' })
+  expect(normalizeWahaEvent(incoming, 'default')).not.toHaveProperty('phone')
+  expect(normalizeWahaEvent({ ...incoming, payload: { ...incoming.payload, _data: { key: { remoteJidAlt: 'abc@lid' } } } }, 'default'))
+    .not.toHaveProperty('phone')
+})

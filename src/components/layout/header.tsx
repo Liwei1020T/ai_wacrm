@@ -16,7 +16,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { ModeToggle } from "@/components/layout/mode-toggle";
 
 const pageTitles: Record<string, string> = {
   "/dashboard": "dashboard",
@@ -26,12 +25,13 @@ const pageTitles: Record<string, string> = {
   "/pipelines": "pipelines",
   "/trials": "trials",
   "/academy": "academy",
+  "/agents": "aiAgents",
   "/broadcasts": "broadcasts",
   "/automations": "automations",
   "/settings": "settings",
 };
 
-function getPageTitleKey(pathname: string): string {
+export function getPageTitleKey(pathname: string): string {
   if (pageTitles[pathname]) return pageTitles[pathname];
   const match = Object.entries(pageTitles).find(([path]) =>
     pathname.startsWith(path),
@@ -53,10 +53,8 @@ export function Header({ onOpenSidebar }: HeaderProps) {
   const { profile, signOut } = useAuth();
   const titleKey = getPageTitleKey(pathname);
 
-  const initial =
-    profile?.full_name?.charAt(0)?.toUpperCase() ??
-    profile?.email?.charAt(0)?.toUpperCase() ??
-    "U";
+  // `full_name` can be an empty string, so fall back with `||`, not `??`.
+  const initial = (profile?.full_name || profile?.email || "U").charAt(0).toUpperCase();
 
   return (
     <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-background px-4 lg:px-6">
@@ -76,7 +74,6 @@ export function Header({ onOpenSidebar }: HeaderProps) {
       </div>
 
       <div className="flex items-center gap-1 sm:gap-2">
-        <ModeToggle />
 
         <DropdownMenu>
         <DropdownMenuTrigger
@@ -95,7 +92,7 @@ export function Header({ onOpenSidebar }: HeaderProps) {
             </AvatarFallback>
           </Avatar>
           <span className="hidden text-sm font-medium text-foreground sm:inline">
-            {profile?.full_name ?? t("defaultUser")}
+            {profile?.full_name || profile?.email || t("defaultUser")}
           </span>
         </DropdownMenuTrigger>
         <DropdownMenuContent
@@ -105,11 +102,11 @@ export function Header({ onOpenSidebar }: HeaderProps) {
         >
           <div className="px-2 py-1.5">
             <p className="truncate text-sm font-medium text-foreground">
-              {profile?.full_name ?? t("defaultUser")}
+              {profile?.full_name || profile?.email || t("defaultUser")}
             </p>
-            <p className="truncate text-xs text-muted-foreground">
-              {profile?.email ?? ""}
-            </p>
+            {profile?.full_name && profile.email && (
+              <p className="truncate text-xs text-muted-foreground">{profile.email}</p>
+            )}
           </div>
           <DropdownMenuSeparator className="bg-border" />
           <DropdownMenuItem
@@ -126,7 +123,7 @@ export function Header({ onOpenSidebar }: HeaderProps) {
           <DropdownMenuItem
             render={
               <Link
-                href="/settings?tab=whatsapp"
+                href="/settings"
                 className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
               />
             }

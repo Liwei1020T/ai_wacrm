@@ -46,9 +46,11 @@ import {
   MessageComposer,
   CHAT_MEDIA_BUCKET,
   type SendMediaPayload,
+  type MessageComposerHandle,
 } from "./message-composer";
 import { deleteAccountMedia } from "@/lib/storage/upload-media";
 import { TemplatePicker } from "./template-picker";
+import { META_ENABLED } from "@/lib/features";
 import { OwnershipBar } from "./ownership-bar";
 import { buildReplyPreview } from "./reply-quote";
 import {
@@ -154,21 +156,12 @@ function groupMessagesByDate(messages: Message[]) {
 
 const STATUS_OPTIONS: { label: string; value: ConversationStatus; color: string }[] = [
   { label: "Open", value: "open", color: "text-primary" },
-  { label: "Pending", value: "pending", color: "text-amber-400" },
+  { label: "Pending", value: "pending", color: "text-amber-700" },
   { label: "Closed", value: "closed", color: "text-muted-foreground" },
 ];
 
-/**
- * WhatsApp-style doodle background applied to the chat area (both the
- * active thread and the empty state). The SVG tile lives at
- * `/public/inbox-doodle.svg`; the slate-950 colour sits underneath so
- * the doodles read as a subtle pattern rather than a stark grid.
- *
- * Defined once at module scope so the two render paths can't drift —
- * if we ever switch the asset, both spots update together.
- */
-const DOODLE_BG_CLASSES =
-  "bg-background bg-[url('/inbox-doodle.svg')] bg-repeat";
+/** Plain canvas behind the thread and its empty state. */
+const THREAD_BG_CLASSES = "bg-background";
 
 export function MessageThread({
   conversation,
@@ -290,9 +283,33 @@ export function MessageThread({
     };
   }, [profilesVersion]);
 
+  // null until known. Only Meta chats have the 24-hour window and templates.
+  const [channel, setChannel] = useState<{ conversationId: string; waha: boolean } | null>(null);
+  const openConversationId = conversation?.id;
+  useEffect(() => {
+    if (!openConversationId) return;
+    let cancelled = false;
+    fetch(`/api/conversations/${openConversationId}/channel`)
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
+      .then((data) => {
+        if (!cancelled) setChannel({ conversationId: openConversationId, waha: data.waha === true });
+      })
+      .catch((error) => {
+        // Unknown: keep the stricter Meta rules; the server still routes correctly.
+        console.error("Failed to resolve the chat channel:", error);
+        if (!cancelled) setChannel({ conversationId: openConversationId, waha: false });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [openConversationId]);
+  // With Meta hidden every chat is a WAHA chat: no templates, buttons or 24-hour window.
+  const isWaha = !META_ENABLED ? true : channel && channel.conversationId === openConversationId ? channel.waha : null;
+  const composerRef = useRef<MessageComposerHandle>(null);
+
   // 24-hour session timer
   const sessionInfo = useMemo(() => {
-    if (!messages.length) return { expired: false, remaining: "" };
+    if (isWaha !== false || !messages.length) return { expired: false, remaining: "" };
 
     // Find last customer message
     const lastCustomerMsg = [...messages]
@@ -315,7 +332,7 @@ export function MessageThread({
         : tTimer("xmRemaining", { minutes: Math.floor(hoursLeft * 60) });
 
     return { expired, remaining };
-  }, [messages, tTimer]);
+  }, [isWaha, messages, tTimer]);
 
   // Store latest callback in a ref so fetchMessages doesn't need to
   // depend on `onMessagesLoaded` — otherwise parent re-renders cause
@@ -584,6 +601,7 @@ export function MessageThread({
         id: tempId,
         conversation_id: conversation.id,
         sender_type: "agent",
+        sender_id: user?.id,
         content_type: "text",
         content_text: text,
         status: "sending",
@@ -627,7 +645,7 @@ export function MessageThread({
         onUpdateMessage(tempId, { status: "failed" });
       }
     },
-    [conversation, onNewMessage, onUpdateMessage, t]
+    [conversation, onNewMessage, onUpdateMessage, t, user?.id]
   );
 
   const handleSendMedia = useCallback(
@@ -647,6 +665,7 @@ export function MessageThread({
         id: tempId,
         conversation_id: conversation.id,
         sender_type: "agent",
+        sender_id: user?.id,
         content_type: payload.kind,
         content_text: contentText,
         media_url: payload.mediaUrl,
@@ -693,7 +712,7 @@ export function MessageThread({
         void deleteAccountMedia(CHAT_MEDIA_BUCKET, payload.path).catch(() => {});
       }
     },
-    [conversation, onNewMessage, onUpdateMessage, t],
+    [conversation, onNewMessage, onUpdateMessage, t, user?.id],
   );
 
   const handleSendInteractive = useCallback(
@@ -707,6 +726,7 @@ export function MessageThread({
         id: tempId,
         conversation_id: conversation.id,
         sender_type: "agent",
+        sender_id: user?.id,
         content_type: "interactive",
         content_text: payload.body,
         interactive_payload: payload,
@@ -746,7 +766,7 @@ export function MessageThread({
         onUpdateMessage(tempId, { status: "failed" });
       }
     },
-    [conversation, onNewMessage, onUpdateMessage, t],
+    [conversation, onNewMessage, onUpdateMessage, t, user?.id],
   );
 
   const handleStatusChange = useCallback(
@@ -786,6 +806,7 @@ export function MessageThread({
         id: tempId,
         conversation_id: conversation.id,
         sender_type: "agent",
+        sender_id: user?.id,
         content_type: "template",
         content_text: renderedBody,
         media_url: templateHeaderMediaUrl(template) ?? undefined,
@@ -836,7 +857,7 @@ export function MessageThread({
         onUpdateMessage(tempId, { status: "failed" });
       }
     },
-    [conversation, onNewMessage, onUpdateMessage, t],
+    [conversation, onNewMessage, onUpdateMessage, t, user?.id],
   );
 
   // Build a quick id → Message map so reply quotes can be rendered without
@@ -970,12 +991,10 @@ export function MessageThread({
     [conversation, onAssignChange, t],
   );
 
-  // Empty state — same WhatsApp-style doodle background as the active
-  // thread below, so swapping between empty/selected doesn't change the
-  // pattern under the user's eye.
+  // Empty state — same canvas as the active thread below.
   if (!conversation || !contact) {
     return (
-      <div className={cn("flex flex-1 flex-col items-center justify-center", DOODLE_BG_CLASSES)}>
+      <div className={cn("flex flex-1 flex-col items-center justify-center", THREAD_BG_CLASSES)}>
         <div className="flex h-16 w-16 items-center justify-center rounded-full bg-muted">
           <MessageSquare className="h-8 w-8 text-muted-foreground" />
         </div>
@@ -1009,7 +1028,7 @@ export function MessageThread({
     // clipped and the hover toolbar overlaps the Tags panel. Letting the
     // root shrink lets the bubbles' break-words / max-w caps apply.
     // Issue #257.
-    <div className={cn("flex min-w-0 flex-1 flex-col", DOODLE_BG_CLASSES)}>
+    <div className={cn("flex min-w-0 flex-1 flex-col", THREAD_BG_CLASSES)}>
       {/* Header — solid card surface sits on top of the doodle so the
           name/avatar/dropdowns stay legible. */}
       <div className="flex items-center justify-between gap-2 border-b border-border bg-card px-3 py-3 sm:px-4">
@@ -1026,7 +1045,7 @@ export function MessageThread({
               <ArrowLeft className="h-5 w-5" />
             </button>
           )}
-          <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-muted text-sm font-medium text-foreground">
+          <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-muted text-sm font-medium text-foreground max-sm:hidden">
             {displayName.charAt(0).toUpperCase()}
           </div>
           <div className="min-w-0">
@@ -1037,19 +1056,21 @@ export function MessageThread({
           </div>
           {/* Session timer badge — hidden on the narrowest phones so
               the name + back arrow keep their room. */}
-          <Badge
-            variant="outline"
-            className={cn(
-              "ml-1 hidden gap-1 border-border text-[11px] sm:inline-flex sm:ml-2",
-              sessionInfo.expired ? "text-red-400" : "text-primary"
-            )}
-          >
-            <Clock className="h-3 w-3" />
-            {sessionInfo.remaining}
-          </Badge>
+          {sessionInfo.remaining && (
+            <Badge
+              variant="outline"
+              className={cn(
+                "ml-1 hidden gap-1 border-border text-xs sm:inline-flex sm:ml-2",
+                sessionInfo.expired ? "text-red-700" : "text-primary"
+              )}
+            >
+              <Clock className="h-3 w-3" />
+              {sessionInfo.remaining}
+            </Badge>
+          )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           {/* Contact-panel toggle — desktop only. The contact sidebar
               eats a chunk of horizontal width that crowds the thread on
               smaller laptops; this lets agents reclaim it when they just
@@ -1200,9 +1221,11 @@ export function MessageThread({
         ) : messages.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-12">
             <p className="text-sm text-muted-foreground">{t("noMessagesYet")}</p>
-            <p className="text-xs text-muted-foreground">
-              {t("sendTemplateHint")}
-            </p>
+            {isWaha === false && (
+              <p className="text-xs text-muted-foreground">
+                {t("sendTemplateHint")}
+              </p>
+            )}
           </div>
         ) : (
           <div className="space-y-4">
@@ -1222,7 +1245,7 @@ export function MessageThread({
               <div key={group.date}>
                 {/* Date separator */}
                 <div className="mb-4 flex items-center justify-center">
-                  <span className="rounded-full bg-muted px-3 py-1 text-[11px] font-medium text-muted-foreground">
+                  <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium text-muted-foreground">
                     {formatDateSeparator(group.date, t, locale)}
                   </span>
                 </div>
@@ -1259,6 +1282,7 @@ export function MessageThread({
                       >
                         <MessageBubble
                           message={msg}
+                          senderName={msg.sender_type === "agent" ? profiles.find((p) => p.user_id === msg.sender_id)?.full_name : undefined}
                           template={
                             msg.content_type === "template"
                               ? matchMessageTemplate(msg, sentTemplates)
@@ -1268,6 +1292,13 @@ export function MessageThread({
                           reactions={msgReactions}
                           onToggleReaction={handlePillToggle}
                           onOpenMedia={handleMediaChange}
+                          // Refills the box instead of resending: a send whose result
+                          // is unknown must not repeat without a person checking.
+                          onResend={
+                            msg.status === "failed" && msg.content_type === "text" && msg.content_text && !sessionInfo.expired
+                              ? () => composerRef.current?.restore(msg.content_text!)
+                              : undefined
+                          }
                         />
                       </MessageActions>
                     );
@@ -1279,12 +1310,15 @@ export function MessageThread({
         )}
       </div>
 
-      <OwnershipBar key={`${conversation.id}:${conversation.ownership_version}`} conversation={conversation} />
+      <OwnershipBar key={`${conversation.id}:${conversation.ownership_version}`} conversation={conversation} handlerName={currentAssignee?.full_name} />
 
       {/* Composer */}
       <MessageComposer
+        key={conversation.id}
+        ref={composerRef}
         conversationId={conversation.id}
         sessionExpired={sessionInfo.expired}
+        waha={isWaha === true}
         onSend={handleSend}
         onSendMedia={handleSendMedia}
         onSendInteractive={handleSendInteractive}

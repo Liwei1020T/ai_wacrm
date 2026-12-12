@@ -1,16 +1,24 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { Fragment, useState, useEffect, useCallback, useMemo, useRef, useSyncExternalStore } from "react";
 import { createClient } from "@/lib/supabase/client";
 import {
   CONVERSATION_SELECT,
   matchesContactFilters,
   normalizeConversations,
 } from "@/lib/inbox/conversations";
-import { applyInboxFilter, type InboxFilter } from "@/lib/inbox/inbox-filters";
+import { applyInboxFilter, needsStaff, type InboxFilter } from "@/lib/inbox/inbox-filters";
+import { handoffReasonText } from "@/lib/inbox/handoff-reason";
+import { phoneSearchTerms } from "@/lib/contacts/search-filter";
 import { cn } from "@/lib/utils";
 import type { Conversation, ConversationStatus, Tag } from "@/types";
-import { Search, ChevronDown, X } from "lucide-react";
+import { Search, ChevronDown, X, Bell, Bot, UserRound } from "lucide-react";
+import {
+  getNotificationPermission,
+  readBrowserNotifyPref,
+  subscribeBrowserNotifyPref,
+  writeBrowserNotifyPref,
+} from "@/lib/notifications/browser-notify";
 import { formatDistanceToNow } from "date-fns";
 import { useLocale, useTranslations } from "next-intl";
 import { getDateLocale } from "@/i18n/date-locale";
@@ -23,6 +31,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { scrollFade } from "@/lib/scroll-fade";
 
 interface ConversationListProps {
   activeConversationId: string | null;
@@ -55,19 +64,58 @@ export function ConversationList({
   initialFilter = "all",
 }: ConversationListProps) {
   const t = useTranslations("Inbox.conversationList");
+
+  // For the name on a chat a staff member is handling.
+  const [teamNames, setTeamNames] = useState<Record<string, string>>({});
+  useEffect(() => {
+    void createClient()
+      .from("profiles")
+      .select("user_id, full_name")
+      .then(({ data }) => {
+        if (data) setTeamNames(Object.fromEntries(data.map((p) => [p.user_id, p.full_name])));
+      });
+  }, []);
   
-  const FILTER_OPTIONS: { label: string; value: InboxFilter }[] = useMemo(() => [
-    { label: t("filterAll"), value: "all" },
-    { label: t("filterUnread"), value: "unread" },
-    { label: t("filterWaiting"), value: "waiting" },
-    { label: t("filterUnassigned"), value: "unassigned" },
-    { label: t("filterExpiring"), value: "expiring" },
-    { label: t("filterOpen"), value: "open" },
-    { label: t("filterPending"), value: "pending" },
-    { label: t("filterClosed"), value: "closed" },
+  // Grouped by the question each answers: everything, what needs doing, where a chat stands.
+  const FILTER_GROUPS: { label: string; value: InboxFilter }[][] = useMemo(() => [
+    [
+      { label: t("filterAll"), value: "all" },
+      { label: t("filterUnread"), value: "unread" },
+    ],
+    [
+      { label: t("filterNeedsStaff"), value: "needs_staff" },
+      { label: t("filterWaiting"), value: "waiting" },
+      { label: t("filterUnassigned"), value: "unassigned" },
+      { label: t("filterExpiring"), value: "expiring" },
+    ],
+    [
+      { label: t("filterStaff"), value: "staff" },
+      { label: t("filterOpen"), value: "open" },
+      { label: t("filterPending"), value: "pending" },
+      { label: t("filterClosed"), value: "closed" },
+    ],
   ], [t]);
+  // The chosen filter can start off-screen (a Dashboard link), so bring it into view.
+  const revealFilter = useCallback((el: HTMLButtonElement | null) => {
+    el?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, []);
+
+  // Offer desktop alerts until the browser has an answer either way.
+  const offerAlerts = useSyncExternalStore(
+    subscribeBrowserNotifyPref,
+    () => getNotificationPermission() === "default" && !readBrowserNotifyPref(),
+    () => false,
+  );
+  const enableAlerts = async () => {
+    writeBrowserNotifyPref((await Notification.requestPermission()) === "granted");
+  };
 
   const [search, setSearch] = useState("");
+  const phone = phoneSearchTerms(search).length ? search.trim() : "";
+  const [phoneResult, setPhoneResult] = useState<{
+    query: string;
+    data: { conversations: Conversation[]; phones: Record<string, string>; more: boolean } | null;
+  }>();
   const [filter, setFilter] = useState<InboxFilter>(initialFilter);
   const [now, setNow] = useState(() => Date.now());
 
@@ -76,12 +124,36 @@ export function ConversationList({
     return () => window.clearInterval(id);
   }, []);
   const [loading, setLoading] = useState(true);
+  const [wahaContacts, setWahaContacts] = useState<ReadonlySet<string>>(() => new Set());
   // Contact-based filters (issue #272). Tags use OR logic (a conversation
   // matches if its contact carries any selected tag), consistent with
   // Broadcast audience filtering. Company is an exact match on the field.
   const [tags, setTags] = useState<Tag[]>([]);
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
   const [selectedCompany, setSelectedCompany] = useState<string | null>(null);
+
+  const phoneQuery = phone ? JSON.stringify({ phone, filter, tagIds: selectedTagIds, company: selectedCompany }) : "";
+  const currentPhoneResult = phoneQuery && phoneResult?.query === phoneQuery ? phoneResult : undefined;
+
+  useEffect(() => {
+    if (!phoneQuery) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch("/api/conversations/search", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: phoneQuery,
+          signal: controller.signal,
+        });
+        const data = response.ok ? await response.json() : null;
+        if (!controller.signal.aborted) setPhoneResult({ query: phoneQuery, data });
+      } catch {
+        if (!controller.signal.aborted) setPhoneResult({ query: phoneQuery, data: null });
+      }
+    }, 250);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [phoneQuery, resyncToken]);
 
   // Keep the latest callback in a ref so the fetch effect below can
   // have a stable, empty-dep identity. Previously the fetch useCallback
@@ -103,6 +175,11 @@ export function ConversationList({
   useEffect(() => {
     const supabase = createClient();
     let cancelled = false;
+
+    // Without this list the 24-hour filter just includes WAHA chats, so a failure is not shown.
+    void supabase.rpc("waha_contact_ids").then(({ data }) => {
+      if (!cancelled && Array.isArray(data)) setWahaContacts(new Set(data as string[]));
+    });
 
     (async () => {
       const { data, error } = await supabase
@@ -169,7 +246,9 @@ export function ConversationList({
   }, [tags]);
 
   const filtered = useMemo(() => {
-    let result = applyInboxFilter(conversations, filter, now);
+    const liveById = new Map(conversations.map(c => [c.id, c]));
+    const candidates = phone ? (currentPhoneResult?.data?.conversations ?? []).map(c => liveById.get(c.id) ?? c) : conversations;
+    let result = applyInboxFilter(candidates, filter, now, wahaContacts);
 
     // Contact-based filters (tags via OR logic, exact company match).
     if (selectedTagIds.length > 0 || selectedCompany !== null) {
@@ -181,7 +260,7 @@ export function ConversationList({
       );
     }
 
-    if (search.trim()) {
+    if (!phone && search.trim()) {
       const q = search.toLowerCase();
       result = result.filter((c) => {
         const name = c.contact?.name?.toLowerCase() ?? "";
@@ -192,18 +271,27 @@ export function ConversationList({
     }
 
     return result;
-  }, [conversations, filter, now, search, selectedTagIds, selectedCompany]);
+  }, [conversations, currentPhoneResult, filter, now, phone, search, selectedTagIds, selectedCompany, wahaContacts]);
 
-  const toggleTag = useCallback((id: string) => {
+  // How many chats each filter would show, so nobody has to open them one by one.
+  const counts = useMemo(() => {
+    const base = selectedTagIds.length > 0 || selectedCompany !== null
+      ? conversations.filter((c) => matchesContactFilters(c, { tagIds: selectedTagIds, company: selectedCompany }))
+      : conversations;
+    return new Map(FILTER_GROUPS.flat()
+      .map((o) => [o.value, applyInboxFilter(base, o.value, now, wahaContacts).length]));
+  }, [FILTER_GROUPS, conversations, now, selectedTagIds, selectedCompany, wahaContacts]);
+
+  const toggleTag = (id: string) => {
     setSelectedTagIds((prev) =>
       prev.includes(id) ? prev.filter((t) => t !== id) : [...prev, id]
     );
-  }, []);
+  };
 
-  const clearContactFilters = useCallback(() => {
+  const clearContactFilters = () => {
     setSelectedTagIds([]);
     setSelectedCompany(null);
-  }, []);
+  };
 
   const hasContactFilters = selectedTagIds.length > 0 || selectedCompany !== null;
 
@@ -221,7 +309,7 @@ export function ConversationList({
     [onSelect]
   );
 
-  const activeFilter = FILTER_OPTIONS.find((o) => o.value === filter);
+  const activeFilter = FILTER_GROUPS.flat().find((o) => o.value === filter);
 
   return (
     // w-full on mobile so the list occupies the whole viewport when it's
@@ -241,38 +329,58 @@ export function ConversationList({
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-1">
-          <DropdownMenu>
-            <DropdownMenuTrigger className="inline-flex items-center justify-center h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground rounded-md hover:bg-muted">
-                {activeFilter?.label ?? t("filterAll")}
-                <ChevronDown className="h-3 w-3" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="start"
-              className="border-border bg-popover"
-            >
-              {FILTER_OPTIONS.map((opt) => (
-                <DropdownMenuItem
-                  key={opt.value}
-                  onClick={() => setFilter(opt.value)}
-                  className={cn(
-                    "text-sm",
-                    filter === opt.value
-                      ? "text-primary"
-                      : "text-popover-foreground"
-                  )}
-                >
-                  {opt.label}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
+        {/* One row that scrolls sideways; a fade on each side shows there is more that way. */}
+        <div
+          // A mouse wheel only moves up and down, so turn that into sideways movement.
+          onWheel={(e) => { if (!e.deltaX) e.currentTarget.scrollLeft += e.deltaY; }}
+          onScroll={scrollFade.onScroll}
+          className={cn("-mx-3 flex items-center gap-1 overflow-x-auto py-0.5 pl-3 pr-6", scrollFade.className)}
+        >
+          {FILTER_GROUPS.map((group, index) => (
+            <Fragment key={group[0].value}>
+              {index > 0 && <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border" />}
+              {group
+                // Only Meta chats have a reply window, so this one shows when it has something.
+                .filter((o) => o.value !== "expiring" || filter === "expiring" || counts.get("expiring"))
+                .map((option) => {
+                  const count = counts.get(option.value) ?? 0;
+                  const active = filter === option.value;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      ref={active ? revealFilter : undefined}
+                      aria-pressed={active}
+                      onClick={() => setFilter(option.value)}
+                      className={cn(
+                        "inline-flex h-8 shrink-0 scroll-mx-6 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                        active ? "border-primary bg-primary text-primary-foreground" : "border-border text-foreground hover:bg-muted",
+                      )}
+                    >
+                      {option.label}
+                      <span
+                        className={cn(
+                          "tabular-nums",
+                          active ? "opacity-80"
+                            : !count ? "text-muted-foreground/50"
+                            : option.value === "needs_staff" ? "font-semibold text-red-700" : "text-muted-foreground",
+                        )}
+                      >
+                        {count}
+                      </span>
+                    </button>
+                  );
+                })}
+            </Fragment>
+          ))}
+
+          {(tags.length > 0 || companies.length > 0) && <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border" />}
 
           {tags.length > 0 && (
             <DropdownMenu>
               <DropdownMenuTrigger
                 className={cn(
-                  "inline-flex items-center justify-center h-7 gap-1 px-2 text-xs rounded-md hover:bg-muted",
+                  "inline-flex shrink-0 items-center justify-center h-7 gap-1 px-2 text-xs rounded-md hover:bg-muted",
                   selectedTagIds.length > 0
                     ? "text-primary"
                     : "text-muted-foreground hover:text-foreground"
@@ -280,7 +388,7 @@ export function ConversationList({
               >
                 {t("tags")}
                 {selectedTagIds.length > 0 && (
-                  <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[11px] font-semibold text-primary-foreground">
+                  <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-xs font-semibold text-primary-foreground">
                     {selectedTagIds.length}
                   </span>
                 )}
@@ -314,7 +422,7 @@ export function ConversationList({
             <DropdownMenu>
               <DropdownMenuTrigger
                 className={cn(
-                  "inline-flex max-w-40 items-center justify-center h-7 gap-1 px-2 text-xs rounded-md hover:bg-muted",
+                  "inline-flex max-w-40 shrink-0 items-center justify-center h-7 gap-1 px-2 text-xs rounded-md hover:bg-muted",
                   selectedCompany
                     ? "text-primary"
                     : "text-muted-foreground hover:text-foreground"
@@ -357,6 +465,17 @@ export function ConversationList({
           )}
         </div>
 
+        {offerAlerts && (
+          <button
+            type="button"
+            onClick={() => void enableAlerts()}
+            className="flex min-h-8 w-full items-center gap-2 rounded-md border border-dashed border-border px-2 text-left text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <Bell aria-hidden className="h-3.5 w-3.5 shrink-0" />
+            {t("enableAlerts")}
+          </button>
+        )}
+
         {hasContactFilters && (
           <div className="flex flex-wrap items-center gap-1">
             {selectedTagIds.map((id) => {
@@ -365,7 +484,7 @@ export function ConversationList({
                 <button
                   key={id}
                   onClick={() => toggleTag(id)}
-                  className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] text-foreground hover:bg-muted/70"
+                  className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs text-foreground hover:bg-muted/70"
                 >
                   <span
                     className="h-1.5 w-1.5 shrink-0 rounded-full"
@@ -379,7 +498,7 @@ export function ConversationList({
             {selectedCompany && (
               <button
                 onClick={() => setSelectedCompany(null)}
-                className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] text-foreground hover:bg-muted/70"
+                className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs text-foreground hover:bg-muted/70"
               >
                 <span className="max-w-24 truncate">{selectedCompany}</span>
                 <X className="h-3 w-3" />
@@ -387,7 +506,7 @@ export function ConversationList({
             )}
             <button
               onClick={clearContactFilters}
-              className="px-1 text-[11px] text-muted-foreground hover:text-foreground"
+              className="px-1 text-xs text-muted-foreground hover:text-foreground"
             >
               {t("clearAll")}
             </button>
@@ -402,13 +521,31 @@ export function ConversationList({
           space — the list then overflows and gets clipped by the
           parent's overflow-hidden with no scrollbar (issue #229). */}
       <ScrollArea className="min-h-0 flex-1">
-        {loading ? (
+        {currentPhoneResult?.data?.more && <p className="px-4 py-2 text-xs text-muted-foreground">{t("phoneSearchRefine")}</p>}
+        {phone && currentPhoneResult?.data === null ? (
+          <p role="alert" className="px-4 py-12 text-center text-sm text-destructive">{t("phoneSearchFailed")}</p>
+        ) : (phone ? !currentPhoneResult : loading) ? (
           <div className="flex items-center justify-center py-12">
-            <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+            <div className="h-5 w-5 rounded-full border-2 border-primary border-t-transparent motion-safe:animate-spin" />
           </div>
         ) : filtered.length === 0 ? (
           <div className="px-4 py-12 text-center">
-            <p className="text-sm text-muted-foreground">{t("noConversations")}</p>
+            {filter === "all" || search.trim() ? (
+              <p className="text-sm text-muted-foreground">{t("noConversations")}</p>
+            ) : (
+              <>
+                <p className="text-sm text-muted-foreground">
+                  {t("emptyFilter", { filter: activeFilter?.label ?? "" })}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setFilter("all")}
+                  className="mt-3 inline-flex h-8 items-center rounded-md border border-border px-3 text-xs font-medium text-foreground hover:bg-muted"
+                >
+                  {t("showAll")}
+                </button>
+              </>
+            )}
           </div>
         ) : (
           <div className="flex flex-col">
@@ -416,6 +553,8 @@ export function ConversationList({
               <ConversationItem
                 key={conv.id}
                 conversation={conv}
+                handlerName={conv.assigned_agent_id ? teamNames[conv.assigned_agent_id] : undefined}
+                matchedPhone={currentPhoneResult?.data?.phones[conv.id]}
                 isActive={conv.id === activeConversationId}
                 onSelect={handleSelect}
                 t={t}
@@ -429,6 +568,8 @@ export function ConversationList({
 }
 
 interface ConversationItemProps {
+  handlerName?: string;
+  matchedPhone?: string;
   conversation: Conversation;
   isActive: boolean;
   onSelect: (conversation: Conversation) => void;
@@ -437,14 +578,19 @@ interface ConversationItemProps {
 
 function ConversationItem({
   conversation,
+  handlerName,
+  matchedPhone,
   isActive,
   onSelect,
   t,
 }: ConversationItemProps) {
   const dateLocale = getDateLocale(useLocale());
   const contact = conversation.contact;
-  const displayName = contact?.name || contact?.phone || t("unknown");
+  const displayName = contact?.name || contact?.phone || matchedPhone || t("unknown");
   const initials = displayName.charAt(0).toUpperCase();
+  const statusLabel = t(
+    conversation.status === "open" ? "filterOpen" : conversation.status === "pending" ? "filterPending" : "filterClosed",
+  );
 
   const handleClick = useCallback(() => {
     onSelect(conversation);
@@ -485,15 +631,37 @@ function ConversationItem({
           <span className="truncate text-sm font-medium text-foreground">
             {displayName}
           </span>
-          <span className="shrink-0 text-[11px] text-muted-foreground">{timeAgo}</span>
+          <span className="shrink-0 text-xs text-muted-foreground">{timeAgo}</span>
         </div>
         <div className="mt-0.5 flex items-center justify-between gap-2">
           <p className="truncate text-xs text-muted-foreground">
             {conversation.last_message_text || t("noMessagesYet")}
           </p>
           <div className="flex shrink-0 items-center gap-1.5">
+            {conversation.status !== "closed" && conversation.handling_mode === "HUMAN" && (
+              needsStaff(conversation) ? (
+                <span
+                  title={handoffReasonText(conversation.handoff_reason!)}
+                  className="flex items-center gap-0.5 rounded bg-red-50 px-1 text-xs font-semibold text-red-700"
+                >
+                  <UserRound aria-hidden className="h-3 w-3" />
+                  {t("needsStaff")}
+                </span>
+              ) : (
+                <span className="flex items-center gap-0.5 text-xs font-medium text-amber-700">
+                  <UserRound aria-hidden className="h-3 w-3" />
+                  <span className="max-w-24 truncate">{handlerName || t("handledByStaff")}</span>
+                </span>
+              )
+            )}
+            {conversation.status !== "closed" && conversation.handling_mode === "AI" && (
+              <span className="flex items-center gap-0.5 text-xs text-muted-foreground">
+                <Bot aria-hidden className="h-3 w-3" />
+                {t("handledByAi")}
+              </span>
+            )}
             {conversation.unread_count > 0 && (
-              <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[11px] font-semibold text-primary-foreground">
+              <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-xs font-semibold text-primary-foreground">
                 {conversation.unread_count}
               </span>
             )}
@@ -502,7 +670,9 @@ function ConversationItem({
                 "h-2 w-2 rounded-full",
                 STATUS_COLORS[conversation.status]
               )}
-              title={conversation.status}
+              role="img"
+              aria-label={statusLabel}
+              title={statusLabel}
             />
           </div>
         </div>

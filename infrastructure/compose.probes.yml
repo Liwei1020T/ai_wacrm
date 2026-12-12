@@ -17,8 +17,11 @@ services:
       API_SERVER_KEY: ${API_SERVER_KEY:?Generate a dedicated Hermes API key}
       WACRM_INTERNAL_URL: http://api-gw:3000
       AUTOMATION_CRON_SECRET: ${AUTOMATION_CRON_SECRET:-}
+      # Voice messages only (src/lib/ai/voice.ts); replies still go through Hermes.
+      OPENCODE_GO_API_KEY: ${OPENCODE_GO_API_KEY:-}
     healthcheck:
-      test: [CMD, node, -e, "process.exit(Date.now()-require('fs').statSync('/tmp/worker-heartbeat').mtimeMs<120000?0:1)"]
+      test: [CMD, node, /app/scripts/worker-health.mjs]
+      start_period: 90s
     networks: [default, hermes-probe, waha-probe]
 
   hermes:
@@ -35,7 +38,7 @@ services:
       API_SERVER_KEY: ${API_SERVER_KEY:?Generate a dedicated Hermes API key}
       HERMES_HOME: /opt/data
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
-      # Used when Academy → AI settings picks OpenCode Go (Hermes built-in provider opencode-go).
+      # Default reply model (hermes-probe.yml); DeepSeek stays selectable in Academy → AI settings.
       OPENCODE_GO_API_KEY: ${OPENCODE_GO_API_KEY:-}
     networks: [hermes-probe]
     tmpfs:
@@ -44,6 +47,11 @@ services:
     configs:
       - source: hermes-probe-config
         target: /opt/data/config.yaml
+    healthcheck:
+      # A single-file mount: editing it on the host leaves this container unable to read it, silently on defaults.
+      test: [CMD, head, -c1, /opt/data/config.yaml]
+      interval: 30s
+      timeout: 5s
 
   worker-probe:
     image: node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694

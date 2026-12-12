@@ -55,6 +55,7 @@
     "pipelines": "Pipelines",
     "trials": "Trials",
     "academy": "Academy",
+    "aiAgents": "AI Agents",
     "broadcasts": "Broadcasts",
     "automations": "Automations",
     "settings": "Settings",
@@ -65,9 +66,6 @@
     "menuProfile": "Profile",
     "menuSettings": "Settings",
     "menuSignOut": "Sign out"
-  },
-  "ModeToggle": {
-    "switchMode": "Switch to {mode} mode"
   },
   "AccountAccess": {
     "unlinkedTitle": "This user is not linked to an account",
@@ -167,7 +165,10 @@
         "closing": "Reply windows closing",
         "closingMeta": "Free replies end within 2 hours",
         "failed": "Failed messages",
-        "failedMeta": "Last 24 hours · see why"
+        "failedMeta": "Last 24 hours · see why",
+        "needsStaff": "Needs staff",
+        "needsStaffMeta": "Handed over by the AI",
+        "needsStaffNone": "Nothing waiting from the AI"
       },
       "failedDialog": {
         "title": "Failed messages",
@@ -198,7 +199,6 @@
           "30": "vs previous 30 days",
           "90": "vs previous 90 days"
         },
-        "noComparison": "No change",
         "new": "New",
         "better": "Better than before",
         "worse": "Worse than before",
@@ -312,10 +312,10 @@
             "description": "Link the number your customers message.",
             "action": "Connect"
           },
-          "contacts": {
-            "title": "Add your contacts",
-            "description": "Import a CSV, or contacts are added as people message you.",
-            "action": "Add contacts"
+          "venues": {
+            "title": "Add venue addresses",
+            "description": "Parents get the address and map link in their trial confirmation and reminder.",
+            "action": "Open venues"
           },
           "template": {
             "title": "Get a message template approved",
@@ -353,10 +353,15 @@
   },
   "Inbox": {
     "page": {
-      "whatsappNotConnected": "WhatsApp® is not connected. Go to Settings to connect your account."
+      "whatsappNotConnected": "WhatsApp is not connected.",
+      "wahaOffline": "The WhatsApp session is offline, so messages are not coming in.",
+      "fixConnection": "Fix connection",
+      "askAdmin": "Ask an admin to reconnect it."
     },
     "conversationList": {
-      "searchPlaceholder": "Search conversations…",
+      "searchPlaceholder": "Search by name, phone, or message…",
+      "phoneSearchRefine": "More matches available. Enter more digits to narrow the results.",
+      "phoneSearchFailed": "Could not search by phone. Change the search to try again.",
       "filterAll": "All",
       "filterUnread": "Unread",
       "filterWaiting": "Waiting for reply",
@@ -371,7 +376,15 @@
       "clearAll": "Clear all",
       "noConversations": "No conversations found",
       "noMessagesYet": "No messages yet",
-      "unknown": "Unknown"
+      "unknown": "Unknown contact",
+      "filterStaff": "With staff",
+      "handledByStaff": "Staff",
+      "handledByAi": "AI",
+      "enableAlerts": "Turn on desktop alerts for new messages",
+      "emptyFilter": "Nothing in “{filter}”",
+      "showAll": "Show all chats",
+      "filterNeedsStaff": "Needs staff",
+      "needsStaff": "Needs staff"
     },
     "messageThread": {
       "backToConversations": "Back to conversations",
@@ -400,7 +413,7 @@
       "today": "Today",
       "yesterday": "Yesterday",
       "customer": "Customer",
-      "unknown": "Unknown",
+      "unknown": "Unknown contact",
       "sendFailed": "Failed to send: {reason}",
       "sendTemplateFailed": "Failed to send template: {reason}",
       "waitForSending": "Wait for the message to finish sending",
@@ -418,7 +431,7 @@
       "noCustomerMessages": "No customer messages"
     },
     "composer": {
-      "draftHint": "Tap the ✨ to draft a reply with AI — you can edit it before sending",
+      "draftHint": "Tap the pen to draft a reply with AI — you can edit it before sending",
       "sessionExpiredHint": "24-hour session expired. Use a template to re-engage.",
       "templates": "Templates",
       "readOnlyPlaceholder": "Read-only — viewers can browse but not reply",
@@ -460,7 +473,8 @@
         "document": "document",
         "audio": "audio"
       },
-      "uploadFailed": "Upload failed."
+      "uploadFailed": "Upload failed.",
+      "noButtonsOnWaha": "This chat can't send button messages"
     },
     "bubble": {
       "photo": "Photo",
@@ -480,7 +494,8 @@
       "downloadFailed": "Couldn't download the attachment",
       "viewImage": "View image",
       "expandVideo": "Expand video",
-      "imageAlt": "Shared image"
+      "imageAlt": "Shared image",
+      "editAndResend": "Edit and resend"
     },
     "mediaViewer": {
       "counter": "{index} of {total}",
@@ -538,14 +553,14 @@
       "contactInfo": "Contact info",
       "tags": "Tags",
       "notes": "Notes",
-      "deals": "Deals",
       "noTags": "No tags",
       "addTags": "Add tags",
       "availableTags": "Available tags",
       "noAvailableTags": "No tags have been created yet.",
       "removeTag": "Remove {tag}",
       "tagUpdateFailed": "Could not update contact tags.",
-      "noDeals": "No deals",
+      "copyPhone": "Copy phone number",
+      "addNote": "Add note",
       "addNotePlaceholder": "Add a note…"
     },
     "aiBanner": {
@@ -562,8 +577,8 @@
   "Contacts": {
     "page": {
       "title": "Contacts",
-      "subtitle": "Manage your contact list. {count} total contacts.",
-      "subtitleZero": "Manage your contact list.",
+      "subtitle": "Parents and leads from WhatsApp · {count, plural, one {# contact} other {# contacts}}",
+      "subtitleZero": "Parents and leads from WhatsApp",
       "customFieldsBtn": "Custom fields",
       "selectAllOnPage": "Select all contacts on this page",
       "importBtn": "Import",
@@ -587,7 +602,7 @@
       "noContactsMatch": "No contacts match your filters.",
       "noContactsYet": "No contacts yet.",
       "addFirstContact": "Add your first contact",
-      "unnamed": "Unnamed",
+      "unnamed": "Unknown contact",
       "editAction": "Edit",
       "deleteAction": "Delete",
       "showingPagination": "Showing {start}-{end} of {total}",
@@ -649,10 +664,8 @@
         "activity": "Activity",
         "notes": "Notes",
         "custom": "Custom Fields",
-        "deals": "Deals",
         "tags": "Tags",
         "noTags": "No tags",
-        "noDeals": "No deals",
         "addNotePlaceholder": "Add a note…"
       },
       "actions": {
@@ -661,7 +674,7 @@
         "delete": "Delete"
       },
       "contactInfo": "Contact Information",
-      "unnamed": "Unknown",
+      "unnamed": "Unknown contact",
       "contactDetailsDesc": "Contact details",
       "name": "Name",
       "phone": "Phone",
@@ -681,9 +694,6 @@
         "placeholder": "Write a note…",
         "save": "Add Note",
         "noNotes": "No notes yet."
-      },
-      "dealsTab": {
-        "noDeals": "No deals yet"
       },
       "tagsTab": {
         "clickTagDesc": "Click a tag to add or remove it from this contact.",
@@ -1636,6 +1646,7 @@
     "overview": {
       "notSetup": "Not set up yet",
       "connected": "Connected",
+      "wahaConnected": "Connected (WAHA)",
       "needsReconnecting": "Needs reconnecting",
       "viewTeamMembers": "View team members",
       "membersCount": "{count} {count, plural, =1 {member} other {members}}",
@@ -1646,7 +1657,6 @@
       "tagsAndFields": "Tags and custom fields",
       "tagsCount": "{count} {count, plural, =1 {tag} other {tags}}",
       "fieldsCount": "{count} custom {count, plural, =1 {field} other {fields}}",
-      "appearance": "{mode} mode · {theme} accent",
       "yourAccount": "Your account",
       "loading": "Loading…"
     },
@@ -1699,7 +1709,7 @@
       "done": "Done",
       "dialogTitle": "Invite a teammate",
       "networkError": "Could not reach the server. Try again?",
-      "fallbackAccountName": "our wacrm account",
+      "fallbackAccountName": "our Art Sport CRM account",
       "dialogDesc": "Generate a one-time invite link. Share it via WhatsApp, Slack, or any channel you like — no email service required.",
       "roleLabel": "Role",
       "validForLabel": "Link valid for",
@@ -1716,7 +1726,7 @@
       "labelTooLong": "Label must be {max} characters or fewer",
       "copied": "Invite link copied",
       "clipboardBlocked": "Clipboard blocked — copy the link manually",
-      "whatsappMessage": "Join {accountName} on wacrm using this link (valid for {expiresInDays} days): {url}",
+      "whatsappMessage": "Join {accountName} on Art Sport CRM using this link (valid for {expiresInDays} days): {url}",
       "createFailed": "Failed to create invitation"
     },
     "tagsAndFields": {
@@ -1837,8 +1847,8 @@
       "saveResubmit": "Save & Resubmit",
       "submitApproval": "Submit for Approval",
       "deleteDialogTitle": "Delete template?",
-      "deleteMetaDesc": "\"{name}\" will be deleted from Meta and from wacrm. Active broadcasts using this template will start failing on their next send. This can't be undone.",
-      "deleteLocalDesc": "\"{name}\" will be deleted from wacrm. It was never submitted to Meta, so no remote cleanup is needed.",
+      "deleteMetaDesc": "\"{name}\" will be deleted from Meta and from Art Sport CRM. Active broadcasts using this template will start failing on their next send. This can't be undone.",
+      "deleteLocalDesc": "\"{name}\" will be deleted from Art Sport CRM. It was never submitted to Meta, so no remote cleanup is needed.",
       "deleting": "Deleting…",
       "delete": "Delete",
       "toastLoadFailed": "Failed to load templates",
@@ -1890,7 +1900,7 @@
       "notConnected": "Not Connected",
       "connectedDesc": "Your access token authenticates with Meta. See Registration status below for whether webhooks are actually wired.",
       "notConnectedDesc": "Configure your Meta API credentials below to connect your WhatsApp Business account.",
-      "registered": "Registered — Meta will deliver events to wacrm",
+      "registered": "Registered — Meta will deliver events to Art Sport CRM",
       "notRegistered": "Not registered — Meta will not deliver events",
       "verifyWithMeta": "Verify with Meta",
       "subscribedSince": "Subscribed since {date}. Click Verify with Meta if events stop arriving.",
@@ -1915,7 +1925,7 @@
       "twoStepPin": "Two-step verification PIN",
       "optional": "(optional)",
       "pinPlaceholder": "6-digit PIN from Meta WhatsApp Manager",
-      "pinHint": "Needed only to wire inbound messages for a production number. Set it in Meta Business Manager → WhatsApp Accounts → Phone Numbers → Two-step verification, then paste it here so wacrm can subscribe the number — otherwise Meta routes inbound events to whichever app last claimed it (the symptom that hits second numbers under a shared WABA). Meta test numbers have no PIN and are pre-registered — leave this blank for them. Leaving it blank also keeps an existing registration untouched.",
+      "pinHint": "Needed only to wire inbound messages for a production number. Set it in Meta Business Manager → WhatsApp Accounts → Phone Numbers → Two-step verification, then paste it here so Art Sport CRM can subscribe the number — otherwise Meta routes inbound events to whichever app last claimed it (the symptom that hits second numbers under a shared WABA). Meta test numbers have no PIN and are pre-registered — leave this blank for them. Leaving it blank also keeps an existing registration untouched.",
       "webhookTitle": "Webhook Configuration",
       "webhookDesc": "Use this URL as your webhook callback in the Meta App Dashboard.",
       "webhookUrl": "Webhook Callback URL",
@@ -1989,7 +1999,6 @@
       "overview": "Overview",
       "profile": "Your profile",
       "security": "Login & security",
-      "appearance": "Appearance",
       "whatsapp": "WhatsApp",
       "templates": "Templates",
       "quick-replies": "Quick replies",
@@ -2056,47 +2065,6 @@
       "signOutFailed": "Sign-out failed: {message}",
       "avatarAlt": "Avatar",
       "fullNamePlaceholder": "Ada Lovelace"
-    },
-    "appearance": {
-      "title": "Appearance",
-      "description": "Set the mode and accent colour used across the app. Saved to this device — try it, it changes live.",
-      "mode": "Mode",
-      "colorMode": "Color mode",
-      "useMode": "Use {mode} mode",
-      "active": "Active",
-      "accentColor": "Accent color",
-      "useTheme": "Use {name} theme",
-      "themeId": "Theme id: {id}",
-      "modes": {
-        "light": "light",
-        "dark": "dark"
-      },
-      "themes": {
-        "court": {
-          "name": "Court",
-          "tagline": "Art Sport default — badminton-court green."
-        },
-        "violet": {
-          "name": "Violet",
-          "tagline": "Confident, slightly playful."
-        },
-        "emerald": {
-          "name": "Emerald",
-          "tagline": "Growth-coded, nods at messaging without copying WhatsApp green."
-        },
-        "cobalt": {
-          "name": "Cobalt",
-          "tagline": "Clean B2B-SaaS blue — calm and product-y."
-        },
-        "amber": {
-          "name": "Amber",
-          "tagline": "Warm and friendly — feels good for SMB teams."
-        },
-        "rose": {
-          "name": "Rose",
-          "tagline": "Bold and modern — D2C, creator-economy, lifestyle."
-        }
-      }
     },
     "security": {
       "title": "Login & security",
@@ -2193,7 +2161,7 @@
     },
     "aiConfig": {
       "title": "Agent setup",
-      "description": "Bring your own OpenAI, Anthropic, or OpenAI-compatible API key. wacrm calls the provider directly with your key — no per-seat AI fees, and your data stays yours. This powers AI-drafted replies in the inbox, the auto-reply bot, and the Playground.",
+      "description": "Use your own OpenAI, Anthropic or OpenAI-compatible key for drafts and the playground.",
       "adminOnlyConfig": "Only admins and owners can change the AI configuration.",
       "loadFailed": "Failed to load AI configuration",
       "providerAndKey": "Provider & key",
@@ -2212,9 +2180,9 @@
       "embeddingsHint": "An OpenAI key used only to embed your knowledge base (text-embedding-3-small){sameKeyText}. Leave blank to use keyword search instead. Clear it to turn semantic search off.",
       "sameKeyText": " — can be the same key as above",
       "behaviour": "Behaviour",
-      "behaviourDesc": "Tell the assistant about your business — products, tone, what it may and may not promise. This context feeds both drafts and auto-replies.",
+      "behaviourDesc": "What the draft assistant should know and how it should sound.",
       "businessContext": "Business context & instructions",
-      "promptPlaceholder": "e.g. We are Acme, a coffee-equipment store. Be warm and concise. Never quote prices or delivery dates — hand off to a human for those.",
+      "promptPlaceholder": "e.g. We are a badminton academy. Be warm and brief. Check class times and fees before promising them.",
       "enableAssistant": "Enable AI assistant",
       "enableAssistantDesc": "Master switch. Turns on the “Draft with AI” button in the inbox.",
       "autoReply": "Auto-reply to inbound messages",
@@ -2235,7 +2203,8 @@
       "providerOpenAiCompatible": "OpenAI-compatible API",
       "baseUrl": "Base URL",
       "baseUrlHint": "Base URL for the OpenAI-compatible API, for example https://api.groq.com/openai/v1. /chat/completions is added automatically unless you include that path yourself.",
-      "missingBaseUrl": "Enter the Base URL for the OpenAI-compatible API."
+      "missingBaseUrl": "Enter the Base URL for the OpenAI-compatible API.",
+      "loading": "Loading…"
     },
     "aiKnowledge": {
       "loadFailed": "Failed to load knowledge base",
@@ -2396,7 +2365,7 @@
   },
   "Agents": {
     "title": "AI Agents",
-    "description": "Your bring-your-own-key AI agent — set it up, then test it in the playground before it replies to customers in the inbox.",
+    "description": "Reply drafts for staff in the inbox. Replies to parents on WhatsApp are set in <link>Academy → AI settings</link>.",
     "tabPlayground": "Playground",
     "tabSetup": "Setup",
     "tabUsage": "Usage",
@@ -2405,7 +2374,7 @@
       "subtitle": "— test replies as if you were a customer",
       "reset": "Reset",
       "emptyTitle": "Send a message to see how your agent would reply.",
-      "emptyDesc": "It uses your knowledge base and behaves exactly like the auto-reply bot — including handoff.",
+      "emptyDesc": "Uses your own key and knowledge base. To try the WhatsApp AI, use the test box in Academy → Knowledge base.",
       "goToSetup": "Not set up yet? Go to Setup",
       "handoff": "Would hand off to a human here",
       "thinking": "Thinking…",
@@ -2416,19 +2385,19 @@
     },
     "usage": {
       "title": "Token usage",
-      "description": "Tokens spent on your provider key by drafts and the auto-reply bot. Counts only — no message content is stored here.",
+      "description": "Tokens used by WhatsApp replies, test questions and inbox drafts. Counts only — no message content is stored here.",
       "window": "Last {days} days",
       "loadFailed": "Failed to load usage",
       "empty": "No AI usage in the last {days} days yet.",
-      "emptyHint": "This fills in as the assistant drafts and auto-replies.",
+      "emptyHint": "This fills in as the AI replies and drafts.",
       "totalTokens": "Total tokens",
       "llmCalls": "LLM calls",
-      "autoReply": "Auto-reply",
-      "drafts": "Drafts",
+      "autoReply": "WhatsApp replies",
+      "drafts": "Drafts and tests",
       "tokens": "Tokens",
       "tokensPerDay": "Tokens per day",
       "byModel": "By model",
-      "modelCalls": "{tokens} tok · {count, plural, =1 {# call} other {# calls}}",
+      "modelCalls": "{tokens} tokens · {count, plural, =1 {# call} other {# calls}}",
       "partialWindow": "Showing a partial window — usage is high enough that only the most recent records are summarized here."
     }
   },
@@ -2494,6 +2463,7 @@
     "description": "Art Sport academy CRM for WhatsApp."
   },
   "Currency": {
+    "MYR": "Malaysian Ringgit",
     "USD": "US Dollar",
     "EUR": "Euro",
     "GBP": "British Pound",
@@ -2956,7 +2926,7 @@
       "wabaIdDigits": "WhatsApp Business Account ID must contain only digits — copy it from Meta → WhatsApp → API Setup.",
       "pinDigits": "PIN must be exactly 6 digits.",
       "validateFailed": "Failed to validate configuration",
-      "numberLinkedElsewhere": "This WhatsApp phone number is already linked to another account on this instance. Each phone number can only be connected to one wacrm user.",
+      "numberLinkedElsewhere": "This WhatsApp phone number is already linked to another account on this instance. Each phone number can only be connected to one Art Sport CRM user.",
       "encryptFailed": "Failed to encrypt token. Check that ENCRYPTION_KEY is a valid 64-character hex string in your environment variables.",
       "updateFailed": "Failed to update configuration",
       "saveFailed": "Failed to save configuration",
@@ -3013,5 +2983,13 @@
       "metaApiStatus": "Meta API error: {status}",
       "syncFailed": "Failed to sync templates"
     }
+  },
+  "ErrorPages": {
+    "errorTitle": "Something went wrong",
+    "errorBody": "The page could not be shown. Try again; if it keeps happening, tell the person who looks after the system.",
+    "retry": "Try again",
+    "notFoundTitle": "Page not found",
+    "notFoundBody": "This address does not lead anywhere in the app.",
+    "home": "Go to the dashboard"
   }
 }

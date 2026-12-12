@@ -92,7 +92,7 @@ export function ReplyQueueCard({ data, now }: { data: DashboardOverview | null; 
                     <div className="text-right">
                       <p
                         className={cn(
-                          'text-sm font-semibold tabular-nums',
+                          'font-mono text-base font-medium tabular-nums',
                           WAIT_CLASS[waitTone(waited, data.replyTargetMinutes)],
                         )}
                       >

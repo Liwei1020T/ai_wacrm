@@ -15,6 +15,7 @@
  * ("button #3 has no `text`" beats "constraint violated").
  */
 
+import { chatMediaPath, isChatMediaReference } from '@/lib/media/chat-media';
 import type {
   MessageTemplate,
   TemplateButton,
@@ -150,6 +151,7 @@ export function validateHeader(
     TemplatePayload,
     'header_type' | 'header_content' | 'header_media_url' | 'header_handle'
   >,
+  accountId?: string,
 ): HeaderValidationResult {
   const { header_type, header_content, header_media_url, header_handle } = payload;
   if (!header_type) return { variableCount: 0 };
@@ -185,7 +187,11 @@ export function validateHeader(
       t('mediaHeaderRequiresSource', { type: header_type }),
     );
   }
-  if (header_media_url) {
+  if (typeof header_media_url === 'string' && isChatMediaReference(header_media_url)) {
+    if (!accountId || !chatMediaPath(header_media_url, accountId)) {
+      throw new Error(t('headerMediaUrlInvalid'));
+    }
+  } else if (header_media_url) {
     try {
       const u = new URL(header_media_url);
       if (u.protocol !== 'https:' && u.protocol !== 'http:') {
@@ -356,7 +362,7 @@ export function validateSampleValues(
  * field-level message. Returns the variable counts so callers can
  * reuse them when building the Meta components payload.
  */
-export function validateTemplatePayload(payload: TemplatePayload): {
+export function validateTemplatePayload(payload: TemplatePayload, accountId?: string): {
   bodyVarCount: number;
   headerVarCount: number;
 } {
@@ -366,7 +372,7 @@ export function validateTemplatePayload(payload: TemplatePayload): {
   }
   const bodyVars = validateBody(payload.body_text);
   validateFooter(payload.footer_text);
-  const headerResult = validateHeader(payload);
+  const headerResult = validateHeader(payload, accountId);
   validateButtons(payload.buttons);
   validateSampleValues(payload, bodyVars.length, headerResult.variableCount);
   return {

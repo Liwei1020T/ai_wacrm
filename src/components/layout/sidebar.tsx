@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, type ReactElement } from "react";
@@ -7,12 +8,12 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
 import { useTotalUnread } from "@/hooks/use-total-unread";
+import { useTabTitle } from "@/hooks/use-tab-title";
+import { getPageTitleKey } from "@/components/layout/header";
 import { useUnreadNotifications } from "@/hooks/use-unread-notifications";
 import {
   Bell,
-  Bot,
   CalendarCheck,
-  Crown,
   GraduationCap,
   LayoutDashboard,
   LogOut,
@@ -20,11 +21,8 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
-  Shield,
   User,
-  UserCog,
   Users,
-  UsersRound,
   X,
 } from "lucide-react";
 import type { AccountRole } from "@/lib/auth/roles";
@@ -33,38 +31,11 @@ import type { AccountRole } from "@/lib/auth/roles";
 // Members tab roster. Keeping this near both consumers in a single
 // place avoids drift between the two surfaces — when a designer
 // wants to recolour "agent" rows, this is the one diff.
-const ROLE_CHIP: Record<
-  AccountRole,
-  { icon: typeof Crown; labelKey: string; className: string }
-> = {
-  owner: {
-    icon: Crown,
-    labelKey: "roleOwner",
-    // Amber: scarce, immutable, "the boss" — gets visual emphasis.
-    className:
-      "border-amber-500/40 bg-amber-500/10 text-amber-300",
-  },
-  admin: {
-    icon: Shield,
-    labelKey: "roleAdmin",
-    // Primary-tinted: significant but not as scarce as owner.
-    className:
-      "border-primary/40 bg-primary/10 text-primary",
-  },
-  agent: {
-    icon: UserCog,
-    labelKey: "roleAgent",
-    // Neutral slate: the operational default.
-    className:
-      "border-border bg-muted text-foreground",
-  },
-  viewer: {
-    icon: User,
-    labelKey: "roleViewer",
-    // Muted slate: read-only role; visually quieter than agent.
-    className:
-      "border-border bg-card text-muted-foreground",
-  },
+const ROLE_LABEL: Record<AccountRole, string> = {
+  owner: "roleOwner",
+  admin: "roleAdmin",
+  agent: "roleAgent",
+  viewer: "roleViewer",
 };
 import {
   Avatar,
@@ -93,7 +64,6 @@ const navItems: NavItem[] = [
   { href: "/contacts", labelKey: "contacts", icon: Users },
   { href: "/trials", labelKey: "trials", icon: CalendarCheck },
   { href: "/academy", labelKey: "academy", icon: GraduationCap },
-  { href: "/agents", labelKey: "aiAgents", icon: Bot },
 ];
 
 const bottomNavItems = [
@@ -127,6 +97,8 @@ export function Sidebar({ open = false, onClose, collapsed = false, onToggleColl
   const pathname = usePathname();
   const { profile, profileLoading, account, accountRole, signOut } = useAuth();
   const totalUnread = useTotalUnread();
+  const tPage = useTranslations("Header");
+  useTabTitle(tPage(getPageTitleKey(pathname)), totalUnread);
   const unreadNotifications = useUnreadNotifications();
   // Only surface the account-name strip when it actually carries
   // information. A solo user's personal account is named after them
@@ -136,10 +108,13 @@ export function Sidebar({ open = false, onClose, collapsed = false, onToggleColl
   // name diverges and the strip becomes meaningful — that's the signal
   // we gate on. Wait for the profile fetch to settle first, otherwise
   // the strip flashes in once the row resolves (a layout jump).
-  const showAccountStrip =
-    !profileLoading &&
-    !!account?.name &&
-    account.name !== profile?.full_name;
+  // `full_name` can be an empty string, so fall back with `||`, not `??`.
+  const displayName = profile?.full_name || profile?.email || t("defaultUser");
+  const showAccountName =
+    !profileLoading && !!account?.name && account.name !== displayName;
+  const userMeta = [accountRole ? t(ROLE_LABEL[accountRole]) : null, showAccountName ? account?.name : null]
+    .filter(Boolean)
+    .join(" · ");
 
   // Close the drawer when route changes — users opened it to navigate,
   // so once they pick a destination the drawer should get out of the way.
@@ -197,10 +172,8 @@ export function Sidebar({ open = false, onClose, collapsed = false, onToggleColl
         {/* Logo row. On mobile we put a close button here; on desktop the
             close button is hidden since the sidebar is always-visible. */}
         <div className={cn("flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border px-4", collapsed && "lg:justify-center lg:px-0")}>
-          <Link href="/dashboard" aria-label={t("title")} className="flex items-center gap-2">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-              <MessageSquare className="h-4 w-4" />
-            </div>
+          <Link href="/dashboard" aria-label={t("title")} className={cn("flex items-center gap-2", collapsed && "lg:hidden")}>
+            <Image src="/art-sport-mark.png" alt="" width={50} height={22} className="shrink-0" />
             <span className={cn("whitespace-nowrap text-sm font-semibold text-foreground", collapsed && "lg:hidden")}>
               {t("title")}
             </span>
@@ -213,6 +186,20 @@ export function Sidebar({ open = false, onClose, collapsed = false, onToggleColl
           >
             <X className="h-5 w-5" />
           </button>
+          {onToggleCollapsed && (
+            <RailTip show={collapsed} label={t("expandSidebar")}>
+              <button
+                type="button"
+                onClick={onToggleCollapsed}
+                aria-label={collapsed ? t("expandSidebar") : t("collapseSidebar")}
+                title={collapsed ? undefined : t("collapseSidebar")}
+                aria-expanded={!collapsed}
+                className="hidden h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:flex"
+              >
+                {collapsed ? <PanelLeftOpen className="h-4 w-4" aria-hidden /> : <PanelLeftClose className="h-4 w-4" aria-hidden />}
+              </button>
+            </RailTip>
+          )}
         </div>
 
         {/* Main navigation */}
@@ -300,66 +287,13 @@ export function Sidebar({ open = false, onClose, collapsed = false, onToggleColl
                 </li>
               );
             })}
-            {onToggleCollapsed && (
-              <li className="hidden lg:block">
-                <RailTip show label={collapsed ? t("expandSidebar") : t("collapseSidebar")}>
-                  <button
-                    type="button"
-                    onClick={onToggleCollapsed}
-                    aria-label={collapsed ? t("expandSidebar") : t("collapseSidebar")}
-                    aria-expanded={!collapsed}
-                    className={cn(
-                      "flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                      collapsed && "mx-auto",
-                    )}
-                  >
-                    {collapsed ? <PanelLeftOpen className="h-4 w-4 shrink-0" aria-hidden /> : <PanelLeftClose className="h-4 w-4 shrink-0" aria-hidden />}
-                  </button>
-                </RailTip>
-              </li>
-            )}
           </ul>
         </nav>
 
         {/* User section */}
         <div className={cn("shrink-0 border-t border-border p-3", collapsed && "lg:px-2")}>
-          {/* Account name display — surfaced only when the account
-              name differs from the user's own name (see
-              `showAccountStrip`). For a default solo account the two
-              match, so we hide it to avoid duplicating the user name
-              below; for renamed or shared accounts it tells the user
-              which account they're acting in. */}
-          {showAccountStrip && account?.name ? (
-            <div className={cn("mb-2 flex items-center gap-2 px-3 text-xs text-muted-foreground", collapsed && "lg:hidden")}>
-              <UsersRound className="size-3.5 shrink-0" />
-              {/* `title=` exposes the full name on hover when it
-                  gets truncated (long account names + narrow
-                  sidebars). Cheap a11y win. */}
-              <span className="truncate" title={account.name}>
-                {account.name}
-              </span>
-              {accountRole ? (
-                // Always render the chip — owners used to be
-                // invisible here, which made them indistinguishable
-                // from admins at a glance. Now everyone sees their
-                // role (with a colour cue) regardless of tier.
-                (() => {
-                  const meta = ROLE_CHIP[accountRole];
-                  const Icon = meta.icon;
-                  return (
-                    <span
-                      className={`ml-auto inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-0.5 text-xs font-medium ${meta.className}`}
-                    >
-                      <Icon className="size-3" />
-                      {t(meta.labelKey as string)}
-                    </span>
-                  );
-                })()
-              ) : null}
-            </div>
-          ) : null}
           <DropdownMenu>
-            <DropdownMenuTrigger aria-label={profile?.full_name ?? profile?.email ?? t("defaultUser")} className={cn("flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors hover:bg-muted/60 focus:outline-none focus-visible:bg-muted/60 data-popup-open:bg-muted/60", collapsed && "lg:justify-center lg:px-0")}>
+            <DropdownMenuTrigger aria-label={displayName} className={cn("flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors hover:bg-muted/60 focus:outline-none focus-visible:bg-muted/60 data-popup-open:bg-muted/60", collapsed && "lg:justify-center lg:px-0")}>
               <Avatar className="size-8 shrink-0">
                 {profile?.avatar_url ? (
                   <AvatarImage
@@ -368,18 +302,14 @@ export function Sidebar({ open = false, onClose, collapsed = false, onToggleColl
                   />
                 ) : null}
                 <AvatarFallback className="bg-primary/10 text-sm font-medium text-primary">
-                  {profile?.full_name?.charAt(0)?.toUpperCase() ??
-                    profile?.email?.charAt(0)?.toUpperCase() ??
-                    "U"}
+                  {displayName.charAt(0).toUpperCase()}
                 </AvatarFallback>
               </Avatar>
               <div className={cn("min-w-0 flex-1", collapsed && "lg:hidden")}>
-                <p className="truncate text-sm font-medium text-foreground">
-                  {profile?.full_name ?? t("defaultUser")}
+                <p className="truncate text-sm font-medium text-foreground" title={displayName}>
+                  {displayName}
                 </p>
-                <p className="truncate text-xs text-muted-foreground">
-                  {profile?.email ?? ""}
-                </p>
+                {userMeta && <p className="truncate text-xs text-muted-foreground">{userMeta}</p>}
               </div>
             </DropdownMenuTrigger>
             <DropdownMenuContent
@@ -403,7 +333,7 @@ export function Sidebar({ open = false, onClose, collapsed = false, onToggleColl
               <DropdownMenuItem
                 render={
                   <Link
-                    href="/settings?tab=whatsapp"
+                    href="/settings"
                     onClick={onClose}
                     className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
                   />

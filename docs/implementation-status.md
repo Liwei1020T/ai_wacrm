@@ -316,3 +316,117 @@ Owner decisions: a class with no age range takes any age; a clearly adult studen
 - `/api/whatsapp/health` falls back to the account's customer WAHA session when Meta is not set up (`WORKING` → connected); the dashboard chip shows "Connected (WAHA)" and links to Academy → Connections. The setup checklist drops the Meta template step and counts a working WAHA session as connected.
 - Migration 103: `business_settings.trial_reminder_template` (per language); `queue_trial_reminders(p_defaults, p_now)` takes the defaults from `DEFAULT_REMINDERS` in `confirmation-template.ts`; `trial_reminder_statuses()` feeds a reminder badge on the Trials page. Academy → Settings has a "Day-before reminder" editor with fields `{name} {student} {date} {time} {venue} {class}`.
 - Gates: `scripts/verify-clean-migrations.sh` passed (reminder fixture extended: saved template, statuses, account scoping); `npx tsc --noEmit` passed; `npx vitest run` 183 files, 1,846 tests passed; `npx eslint src` exit 0. Migration applied locally; app and worker rebuilt, worker healthy; browser: health API returns WAHA connected, reminder editor and Trials page render, no console errors.
+
+## Review fixes and trial workbench (2026-12-10)
+
+- Reviewed base `403d7b1` with a clean working tree. Implemented the changes in the local working tree. The running stack, live database, WAHA session and provider configuration were left as they were.
+- **Trials** now opens with a workbench for attendance, coach assignment, manual reminders, delivery problems and completed tasks. Tasks link to the relevant booking or Inbox conversation when available. Completed attendance and manually resolved items show their history.
+- **Migrations 104–112** add immutable inbound confirmation proof, protect chat attachment objects, audit API-key ownership takeovers, fence reminders by booking and session revision and Kuala Lumpur business date, atomically replace knowledge chunks, aggregate trial KPIs and expose protected queue metrics. Existing trusted confirmation events are not reconstructed from editable message history. Older queued reminder text without version evidence is replaced with a manual follow-up for staff.
+- Meta and WAHA both check whether a queued reply is still wanted immediately before sending. A reminder outside the Meta service window becomes a manual task. Academy provides a sample reminder preview. The new storage route preserves authenticated access to migrated attachment links and supports scoped API-key downloads for attachments linked to messages.
+- The local migration suite passed against a disposable database. It replayed 110 migrations, ran all 13 SQL checks and passed the booking and AI-budget concurrency checks. The workbench browser preview used synthetic data and verified filtering, booking/chat link targets, marking a task done, history attribution and the 375 px layout.
+- Encrypted local backup and replica checksum checks passed with synthetic input. Production activation, actual Meta/WAHA delivery, the real Notion/FAQ data, the off-host replica destination and external alert scheduling remain external acceptance items. See the [runbook](runbook.md#queue-monitoring-and-backup-replication).
+- Final code gates on the updated tree above `403d7b1` passed: `npm run typecheck`, `npm run lint`, `npm test` (186 files, 1,849 tests), `npm run build`, `git diff --check`, backup and migration script syntax. The dependency manifest passed an offline `npm ci --dry-run` check. GitHub CI itself was not triggered because nothing was pushed.
+
+## Trial booking filters, workbench outcomes and phone search (2026-12-10)
+
+- Trials filters booking status, Malaysia session date, venue and reference before pagination. Create and reschedule use account-scoped, paginated options for students and future trial sessions.
+- Inbox can locate existing conversations by contact phone or a numeric WAHA phone address, including common Malaysian formats. Phone results use the existing status, unread and contact-tag filters. WAHA opaque LIDs are excluded from phone matching.
+- Workbench updates for manual reminders and delivery issues store the outcome, note, operator and timestamp. Follow-up is shown in history and keeps the task open. Contacted and delivery confirmed close the task.
+- Checks on the working tree above `403d7b1` passed. `npm run typecheck`, `npm run lint`, `npm test -- --maxWorkers=4` (186 files, 1,851 tests), `npm run build`, and `git diff --check`. `sh scripts/verify-clean-migrations.sh` replayed 112 migrations and passed 14 SQL fixtures and both concurrency checks. The new SQL fixture covers account isolation, Meta and WAHA phone matching, LID exclusion, permissions and open-to-completed task history.
+- Browser acceptance used synthetic data and covered phone search combined with Unread and Tags, opening a match, booking status filtering, student and reschedule pickers, and saving a follow-up note in history. Migrations 113 and 114 were exercised in the disposable database. The live CRM and WhatsApp session were not deployed or used for acceptance.
+
+## Follow-up to code review (2026-12-10)
+
+- WhatsApp image, video and document templates read uploaded samples from private account storage when submitted or edited. Template sends generate a short-lived link for Meta. Migration 108 rewrites existing template references when the stored object belongs to the same account.
+- A skipped reminder for a future, confirmed trial creates one open manual task for the current session. Inbox phone search applies the selected state, tags and company before limiting results. The migrations workflow invokes its checked-in script with `sh`.
+- Verified working-tree changes above `403d7b1` with `npm run typecheck`, `npm run lint`, `npm test -- --maxWorkers=4` (186 files, 1,854 tests), `npm run build`, `git diff --check` and `sh -n scripts/verify-clean-migrations.sh`. `sh scripts/verify-clean-migrations.sh` replayed 112 migrations and passed 14 SQL fixtures plus two concurrency checks. The new cases cover private and legacy template attachments, cross-account rejection, manual fallback after a session revision, and Inbox matches beyond the unfiltered cutoff.
+- Playwright verified with synthetic responses that entering a phone prefix, choosing Unread and applying the Trial tag refreshes the results and opens the matching conversation.
+- GitHub Actions and live Meta or WAHA delivery still require separate verification.
+
+## Admin and parent review fixes, local deployment (2026-12-10)
+
+- WhatsApp status: Inbox banner, dashboard context line and Settings tile use `/api/whatsapp/health` (Meta, else the WAHA session), so a working WAHA session no longer reads as "not connected". AI Agents has a header title and says WhatsApp replies are set in Academy → AI settings.
+- **Migration 115** adds the venue address and map link to the agent context (confirmation template fields `{address}` `{maps}`) and to the day-before reminder (`{address}` `{maps}` `{reference}`, through a new `render_trial_reminder` overload). A line whose field is empty is left out. The confirmation message has no booking reference yet: the reference is created at commit, after the text is rendered.
+- Gates: `npx tsc --noEmit` passed; `npx eslint src --ignore-pattern '**/._*'` exit 0; `npx vitest run --exclude '**/._*'` 186 files, 1,855 tests passed; `sh scripts/verify-clean-migrations.sh` replayed 113 migrations with all SQL fixtures (reminder fixture extended for 115) and both concurrency checks. The external volume's macOS `._*` files break unfiltered lint and test runs; the image was built from a copy without them.
+- Local deployment: the live database was at migration 103. After a `pg_dump` backup (session scratchpad, not kept), migrations 104–115 were applied in order at the owner's request; the database held 0 conversations, messages, bookings and queued replies. wacrm and the conversation worker were rebuilt with `--no-deps`; WAHA was not restarted. Browser: dashboard line, Inbox (no banner), Settings "Connected (WAHA)", AI Agents title, Trials workbench and session picker with venue and class. Not checked: a live reminder or confirmation send, venues with real addresses (none entered).
+
+## Default reply model moved to OpenCode Go (2026-12-11)
+
+- Owner request. `infrastructure/hermes-probe.yml` and `hermes/config.artsport-support.yaml`: provider `opencode-go`, model `deepseek-v4.1-flash` (in Go's public model list). Academy → AI settings stays on Default.
+- Not live yet: `OPENCODE_GO_API_KEY` is empty and Hermes has not been recreated. DeepSeek direct is out of balance, so the AI cannot reply until the key is added and tested.
+- opencode.ai/docs/go (read 2026-12-11): DeepSeek models need the "Global" region enabled in workspace privacy settings. Go is described as designed for coding agents with traffic monitored for abuse, so customer-support use carries a risk of being restricted.
+- Checked: pinned Hermes v1.0.0 sends `x-opencode-session`; its base URL answers (400 MissingSessionID without the header). `docker compose config` passes. Not checked: a real reply through Go.
+
+## Small knowledge base is sent whole (2026-12-11)
+
+- Owner decision. Enabled documents totalling at most 20,000 characters (and at most 100 chunks) go to the model with every reply; no search and no embedding call. Larger knowledge bases use the existing keyword/semantic search. `wholeKnowledge` in `src/lib/ai/knowledge-search.ts`; used by the worker, test box, draft, playground and `/api/internal/knowledge`.
+- Current size: 7 documents, 2,555 characters. The Academy "Document search" box says search is not needed and hides the key field while the knowledge base is that small.
+- Checked: tsc, eslint, vitest 190 files / 1875 tests. Deployed; a test question from the page was answered in 12 s with the one enabled document as its source. Six of the seven documents are blank templates and stay disabled.
+
+## OpenCode Go measurements and fixes (2026-12-11)
+
+- 40 scenarios, both through Go, run in parallel: `deepseek-v4.1-flash` 37/40, model time median 15.9 s, p90 25.0 s; `gpt-6-luna` 38/40, median 9.2 s, p90 15.1 s. Earlier the same day DeepSeek direct: median 4.0 s, p90 8.5 s (35 of the 36 that ran).
+- Per call: DeepSeek median 6.9 s, 64 of 71 turns needed two calls (skill read); GPT 2.9 s, 46 of 49.
+- DeepSeek's three failures and one of GPT's asked for the parent phone on its own instead of proposing the booking. One rule added to the system prompt and the trial-booking skill; booking-related scenarios then 13/13 on DeepSeek (GPT not rerun, full 40 not rerun).
+- The knowledge-base test box now uses the chat worker's 45 s model timeout (was 30 s).
+
+## Skills moved into the system prompt (2026-12-11)
+
+- Owner decision. The five `hermes/skills` files are read by the worker and placed in the system prompt; `platform_toolsets.api_server: []` and the skills mount is gone. `/v1/toolsets` on the pinned image listed 26 toolsets, none enabled. Each turn is one model call.
+- The pinned API has no JSON mode and prose answers appeared, so a one-line format reminder follows the data and pictures.
+- 40 scenarios on `deepseek-v4.1-flash` through Go with the reminder: 40/40, no retried turns, model time median 7.3 s, p90 14.9 s, max 21.4 s (before: 37/40, 15.9 s, 25.0 s).
+- Checked: tsc, eslint, vitest 191 files / 1891 tests. Picture turn: the other session reported one passing on this build (about 6 s, no retry); not rerun here. Not checked: a real WhatsApp message.
+
+## Titles off, shorter price list, cache order (2026-12-11)
+
+- `auxiliary.title_generation.enabled: false` (both Hermes configs): the extra model call per turn is gone (0 title calls in the 40-case run).
+- `modelBusiness` sends each price list once with its venues: 142 rows to 12 lists, all 142 prices reproduced; input tokens median 14,140 to 11,835.
+- Shared data now comes before the conversation in the model input. Cached input in the 40-case run: median 7%, 28% of all input tokens, 12 of 48 calls almost fully cached (before: median 2%).
+- Not achieved: sticky routing. The pinned Hermes derives `x-opencode-session` from each request's Session-Id and ignores `X-Hermes-Session-Key` for this (checked offline against a fake upstream). No supported setting for the built-in provider; reusing the Session-Id would mix chats, so left as is.
+- 40 cases on `deepseek-v4.1-flash`: 40/40, no retried turns, model time median 7.8 s, p90 12.5 s, max 22.8 s (no real speed change). After removing the ineffective header: booking, cancel, reschedule and price cases 12/12.
+- Checked: tsc, eslint, vitest 191 files / 1892 tests; Hermes and conversation-worker redeployed, /login 200. Not checked: a real WhatsApp message. Nothing committed.
+
+## Hermes lost its settings file (2026-12-11 15:05 to 16:1x UTC)
+
+- Cause: `infrastructure/hermes-probe.yml` was edited (a comment) without recreating Hermes; the single-file mount on the external drive then returned "No such file or directory". Reported by the other session.
+- Impact: 0 real chat turns in the window. 17 test calls ran with provider opencode-go, the usual request size and no tool calls; `/v1/toolsets` in the broken state listed none enabled.
+- Fix: Hermes recreated; healthcheck added that reads the config; note added to `hermes/README.md`. Rerun: booking, cancel, reschedule and price cases 12/12; no config warnings.
+
+## Faster sends, voice messages, freer wording (2026-12-12)
+
+- Owner decisions. The typing delay now subtracts the time the customer already waited (at least 1.5 s of typing remains; reminders keep the full delay).
+- Voice messages are written down by `mimo-v2.6-flash` on OpenCode Go (listed 0-day retention), called by the worker directly; the transcript is saved on the message, shown in the Inbox and read by the reply model. Unclear audio, unknown formats and recordings over about two minutes (400 kB) go to staff. A voice message cannot confirm a booking (confirmation is decided on arrival, from typed text only).
+- Thinking must be switched off three ways or the transcript sometimes arrives outside the answer; with all three: 25/25 generated recordings correct (中文, English, Malay, noisy English; noise, silence and a beep gave `[unclear]`). Recordings were synthetic speech, not real parents.
+- Tone: prompt asks for natural, varied wording; fixed example sentences removed; the model's own short line may open a booking summary (facts stay server-rendered); handoff notice has three variants per language (migration 124, applied).
+- End to end with fake chats (allow-list blocked every send, removed after): spoken 中文 question answered, noise handed off, transcript visible in the Inbox.
+- Checked: tsc, eslint, vitest 192 files / 1909 tests, `scripts/verify-clean-migrations.sh`; wacrm and conversation-worker redeployed. Not checked: a real WhatsApp voice note or real send. Nothing committed.
+- 42 test chats (two new voice cases) 42/42, no retried turns; after dropping opening lines that ask for the confirm, the booking cases 12/12 and vitest 1911 tests.
+
+## "Typing…" while the answer is worked out (2026-12-12)
+
+- Owner decision: the customer sees "typing…" from the moment the AI starts on a message, not only in the last second or two before sending.
+- The worker looks up the chat with `waha_typing_target` (migration 125, applied; AI-handled WAHA chats only) and calls WAHA `startTyping` at once, renewing every 7 s, then `stopTyping` if no reply was staged. When a reply is staged the sender, which polls every second, starts "typing" again and now only adds 0.7–1.5 s.
+- Same guards as sending: personal chat ids only (no groups) and the allow-list; off with `WAHA_HUMANIZE=false`. A failure here never delays or fails a reply.
+- Checked: tsc, eslint, vitest 193 files / 1920 tests, `scripts/verify-clean-migrations.sh`; worker redeployed; fake voice chat still answered (reply queued, send blocked by the allow-list), fake data removed. Not checked: the indicator on a real phone (a fake chat can never reach WAHA). Nothing committed.
+
+## Meta screens hidden, WhatsApp managed in Settings (2026-12-12)
+
+- Owner decision: hide the Meta (Cloud API) support for now. One switch, `META_ENABLED` in `src/lib/features.ts`, hides the Meta connection form, Templates, template buttons in chats and contacts, button replies, and the coach template fields. The Meta code and data stay.
+- WAHA management moved from Academy to Settings → WhatsApp (admins): plain status refreshed every 5 s, linked number, the QR code shown and refreshed by itself while waiting, Start / Restart / Stop / Log out (Stop and Log out ask first). All links point there.
+- Checked: tsc, eslint, vitest 193 files / 1925 tests; wacrm rebuilt; desktop and 375 px with the UI test account and simulated session states. Not checked: the real session in this screen (needs the admin sign-in), and Restart / Stop / Log out against the real WhatsApp (not run on purpose). Nothing committed.
+
+## One AI setup, price groups, week view, model picker (2026-12-12)
+
+- Inbox "AI draft" now uses the same model as replies: the request is queued as an `ai_test_questions` row with a `conversation_id` (migration 126, applied), answered by the worker, and deleted. No second API key. The separate AI Agents menu and page are retired (`/agents` goes to Academy → AI settings, where usage is now shown).
+- Academy → Pricing groups venues that charge the same (142 rows) and changes one price for a whole group; Schedules shows one venue's week. Both keep "All rows".
+- Hidden: API keys (Settings) and the Notion import tab (still linked from Knowledge base).
+- Reply model is a list in AI settings: 18 OpenCode Go models, each tried through Hermes on 12 December 2026 (required answer format and reading a picture). Models that train on what is sent are left out. The OpenCode Go key stays on the server (owner decision, 12 December: no key screen). The DeepSeek direct provider is no longer offered.
+- Checked: tsc, eslint, vitest 196 files / 1945 tests, `scripts/verify-clean-migrations.sh`; wacrm and conversation-worker redeployed; with the UI test account, choosing `gpt-6-luna` and asking a test question logged `gpt-6-luna` as the model used (set back to default). A fake-chat draft answered with the right prices and was removed. Not checked: price-group save on real data, a draft from a real customer chat, the other 17 models on full booking conversations. Nothing committed.
+- 42 test chats on the default model through Hermes: 39/42 on test data saved that morning; the 3 failures used an existing booking for 9 am that day, already started by the evening run (handoff `CLASS_STARTED`, correct). Rerun with the dates a week later: 3/3.
+
+## Academy pages: missing data, coaches in the week view (2026-12-12)
+
+- Venues, classes, coaches and Knowledge base now say what is not filled in (address or map link; description or age range; no coach gets trial notices; documents still holding blank answers), with a way to open those rows.
+- Schedules → Week shows each class's coaches; admins add, change or remove them there. "Coach assignments" left the menu and opens from a link under the week (one-off classes are only there).
+- An area's code is made from its name and is no longer a column. "Generate next 60 days" is a quiet button (the worker generates hourly; the list already starts from now).
+- Checked: tsc, eslint, vitest 196 files / 1951 tests; wacrm rebuilt; with the UI test account, added, changed and removed a coach on a temporary class (removed afterwards), and screenshots at desktop and 375 px. Not checked: coach notices after a change on a real send (the allow-list holds only two numbers). Nothing committed.

@@ -1,9 +1,21 @@
 export const ATTACHMENT_NOTE = '[Attachment - open WhatsApp to view]'
+/** Starts the saved transcript of a voice message (voice.ts). */
+export const VOICE_MARK = '🎤 '
 const directChat = /^\d+@(c\.us|lid)$/
 const NON_TEXT = /^(location|liveLocation|contact|contactsArray|pollCreation|sticker|document|documentWithCaption|image|video|audio|ptv)Message\w*$/
 const deliveryStatus = new Map([
   [-1, 'FAILED'], [1, 'SENT'], [2, 'DELIVERED'], [3, 'READ'], [4, 'READ'],
 ] as const)
+
+/** A phone-number JID (`60123456789@c.us` or `@s.whatsapp.net`) as digits, else null. */
+function phoneOf(jid: unknown): string | null {
+  const match = typeof jid === 'string' ? /^(\d{6,15})@(c\.us|s\.whatsapp\.net)$/.exec(jid) : null
+  return match ? match[1] : null
+}
+
+function trimmed(value: unknown, max: number): string | undefined {
+  return typeof value === 'string' && value.trim() ? value.trim().slice(0, max) : undefined
+}
 
 function object(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value)
@@ -44,5 +56,23 @@ export function normalizeWahaEvent(input: unknown, expectedSession: string) {
     || typeof payload.timestamp !== 'number' || !Number.isSafeInteger(payload.timestamp) || payload.timestamp <= 0) {
     return null
   }
-  return { ...base, kind: 'inbound' as const, text: payload.hasMedia === false && caption ? payload.body as string : text, timestamp: payload.timestamp }
+  // NOWEB passes the Baileys message as `_data`: the sender's own display name, and for a
+  // hidden-number (@lid) chat sometimes the phone JID as `remoteJidAlt` / `senderPn`.
+  const data = object(payload._data)
+  const key = object(data?.key)
+  const pushName = trimmed(data?.pushName, 100)
+  const phone = phoneOf(chatId) ?? phoneOf(key?.remoteJidAlt) ?? phoneOf(key?.senderPn)
+  // WAHA downloads media itself and keeps it for a few minutes at `media.url`.
+  const media = object(payload.media)
+  const mediaRef = payload.hasMedia === true && typeof media?.url === 'string'
+    ? { url: media.url, mimetype: trimmed(media.mimetype, 100), filename: trimmed(media.filename, 200) }
+    : undefined
+  return {
+    ...base, kind: 'inbound' as const,
+    text: payload.hasMedia === false && caption ? payload.body as string : text,
+    timestamp: payload.timestamp,
+    ...(pushName && { pushName }),
+    ...(phone && { phone }),
+    ...(mediaRef && { media: mediaRef, caption }),
+  }
 }

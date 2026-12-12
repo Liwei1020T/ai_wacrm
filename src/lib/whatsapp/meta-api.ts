@@ -14,6 +14,9 @@ import type { MetaSendResult } from './meta-text'
 export { MetaApiError, sendTextMessage } from './meta-text'
 export type { MetaSendResult, SendTextMessageArgs } from './meta-text'
 import { getT } from '@/lib/i18n/translate'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { chatMediaPath, isChatMediaReference, signedChatMediaUrl } from '@/lib/media/chat-media'
+import { isMediaHeaderKind } from './media-header-types'
 
 const ti = getT('Validation.interactive')
 
@@ -372,6 +375,7 @@ export interface SendTemplateMessageArgs {
    * in `buttonParams` keyed by index.
    */
   messageParams?: SendTimeParams
+  attachment?: { storage: SupabaseClient['storage']; accountId: string }
   /** Meta's message_id of the message being replied to. */
   contextMessageId?: string
 }
@@ -409,12 +413,22 @@ export async function sendTemplateMessage(
   }
 
   if (template) {
+    let headerMediaUrl = messageParams?.headerMediaUrl ?? template.header_media_url
+    if (isMediaHeaderKind(template.header_type) && !messageParams?.headerMediaId
+      && typeof headerMediaUrl === 'string' && isChatMediaReference(headerMediaUrl)) {
+      const { attachment } = args
+      const path = attachment && chatMediaPath(headerMediaUrl, attachment.accountId)
+      if (!attachment || !path) throw new Error('Invalid chat attachment')
+      const signed = await signedChatMediaUrl(attachment.storage, path)
+      if (!signed) throw new Error('Chat attachment is not available')
+      headerMediaUrl = signed
+    }
     const components = buildSendComponents(template, {
       // Legacy callers pass body values in `params`; fold them into
       // `messageParams.body` so the new path covers them too.
       body: messageParams?.body ?? params,
       headerText: messageParams?.headerText,
-      headerMediaUrl: messageParams?.headerMediaUrl,
+      headerMediaUrl,
       headerMediaId: messageParams?.headerMediaId,
       buttonParams: messageParams?.buttonParams,
     })

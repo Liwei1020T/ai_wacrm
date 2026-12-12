@@ -199,6 +199,7 @@ export async function POST(request: Request) {
             templateName: template_name,
             language: resolvedTemplate.language,
             template: templateRow ?? undefined,
+            attachment: { storage: supabase.storage, accountId },
             messageParams: recipient.messageParams,
             params: recipient.params ?? [],
           })

@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/client";
+import { CHAT_MEDIA_BUCKET, chatMediaUrl } from "@/lib/media/chat-media";
 import { getT } from "@/lib/i18n/translate";
 
 const t = getT("LibErrors");
@@ -66,7 +67,8 @@ export function buildMediaPath(
   // one — a bare name like "README" has no extension and falls back to
   // "bin" rather than becoming "readme".
   const hasExt = /\.[^.]+$/.test(fileName);
-  const ext = hasExt ? fileName.split(".").pop()!.toLowerCase() : "bin";
+  const extension = hasExt ? fileName.split(".").pop()!.toLowerCase() : "";
+  const ext = /^[a-z0-9]{1,16}$/.test(extension) ? extension : "bin";
   const safeBase =
     fileName
       .replace(/\.[^.]+$/, "")
@@ -80,7 +82,7 @@ export function buildMediaPath(
 }
 
 export interface UploadAccountMediaResult {
-  /** Public URL Meta can fetch at send time. */
+  /** Browser URL for the uploaded object. */
   publicUrl: string;
   /** Storage object path (account-scoped). */
   path: string;
@@ -127,6 +129,8 @@ export async function uploadAccountMedia(
     contentType: file.type,
   });
   if (upErr) throw new Error(upErr.message);
+
+  if (bucket === CHAT_MEDIA_BUCKET) return { publicUrl: chatMediaUrl(path), path };
 
   const {
     data: { publicUrl },

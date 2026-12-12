@@ -41,3 +41,14 @@ export function contactSearchFilter(
   if (includeEmail) conditions.push(`email.ilike.*${textPattern}*`);
   return conditions.join(',');
 }
+
+/** Digits plus supported international and Malaysian mobile dialling variants. */
+export function phoneSearchTerms(raw: string): string[] {
+  const digits = phoneSearchDigits(raw);
+  if (!digits || digits.length > 17) return [];
+  const number = digits.replace(/^00(?=\d{8,15}$)/, '');
+  const terms = new Set([digits, number]);
+  if (/^01\d{8,9}$/.test(number)) terms.add(`60${number.slice(1)}`);
+  if (/^601\d{8,9}$/.test(number)) terms.add(`0${number.slice(2)}`);
+  return [...terms];
+}
