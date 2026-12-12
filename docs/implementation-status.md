@@ -4,13 +4,13 @@ SPEC v4.0.1 applies from Phase 0. The starting wacrm commit is `97f74e0313d2ba6e
 
 | Phase | Status | Work and exit evidence |
 | --- | --- | --- |
-| 0 — Clean Reset & Foundation | BLOCKED | Clean reset, upstream audit and isolated local verification passed. The user deferred real model inference and the two WhatsApp test connections. |
-| 1 — CRM & Agent Integration | LOCAL_DONE, live BLOCKED | Queue, debounce, outbox, ownership and handoff pass locally. Two real numbers and real Hermes isolation are untested. |
-| 2 — Knowledge & Business Management | LOCAL_PARTIAL, live BLOCKED | Admin data and booking transactions pass locally. Notion sync is untested against the real tree; Notion-to-price/schedule mapping is not built. |
-| 3 — AI Skills & Automation | LOCAL_PARTIAL, live BLOCKED | Confirmed booking, changes and coach notices pass with a fake model. The real model passes 41 scripted scenarios in en/zh/ms without WhatsApp. Hermes skills stay unloaded by decision (see `hermes/README.md`); MCP is not connected. |
+| 0 — Clean Reset & Foundation | BLOCKED | Clean reset, upstream audit and isolated local verification passed. Real model turns run through Hermes on OpenCode Go, and the owner's WhatsApp number is paired with WAHA (allow-listed). Still open: an independent WhatsApp number, the Meta test number (Meta screens hidden) and the exit evidence. |
+| 1 — CRM & Agent Integration | LOCAL_DONE, live BLOCKED | Queue, debounce, outbox, ownership and handoff pass locally; the first AI reply went out through WAHA on 11 December. Two real numbers and real Hermes isolation are untested. |
+| 2 — Knowledge & Business Management | LOCAL_PARTIAL, live BLOCKED | Admin data and booking transactions pass locally; real venues, prices and timetable are entered. Notion sync is untested against the real tree and Notion-to-price mapping is not built (import hidden from the menu). |
+| 3 — AI Skills & Automation | LOCAL_PARTIAL, live BLOCKED | Confirmed booking, changes and coach notices pass with a fake model. The real model passes 42 scripted scenarios in en/zh/ms without WhatsApp. Skills go into the prompt and Hermes opens no tools (see `hermes/README.md`); MCP is not connected. |
 | 4 — Production & Testing | LOCAL_PARTIAL, live BLOCKED | See [QA matrix](qa-matrix.md) and [runbook](runbook.md). No external alerting, scheduled off-site backup, deployment or sign-off. |
 
-Phases 1–4 were built locally at the user's instruction while the Phase 0 external checks stay open. No phase gate is claimed as passed.
+Table updated 12 December 2026 (commit `9232b2d`); the sections below it are a dated log. Phases 1–4 were built locally at the user's instruction while the Phase 0 external checks stay open. No phase gate is claimed as passed.
 
 ## Phase 0 evidence
 

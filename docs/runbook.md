@@ -8,13 +8,25 @@ Local stack only. Email `admin@artsport.test`, account `6f2fe769-343a-4b9d-a4ad-
 
 ## Start and stop
 
+The running stack uses all three files. To update the app and the reply worker without touching WhatsApp (apply new migrations first, as `-U postgres`):
+
 ```bash
-docker compose --env-file "$SUPABASE_DOCKER_DIR/.env" -f infrastructure/compose.foundation.yml up -d --build
+docker compose --env-file "$SUPABASE_DOCKER_DIR/.env" -f infrastructure/compose.foundation.yml -f infrastructure/compose.probes.yml -f infrastructure/compose.production.yml --profile conversation-worker up -d --build --no-deps wacrm conversation-worker
+```
+
+On this Mac the checkout is on an exFAT disk: copy it to the internal disk without the `._*` files and run the command there. Recreate Hermes only from the checkout itself, never from the copy: it mounts `infrastructure/hermes-probe.yml` from the folder it was started in.
+
+To stop everything, and to start it again (database first):
+
+```bash
+docker stop $(docker ps -q --filter label=com.docker.compose.project=artsport-v4)
 ```
 
 ```bash
-docker compose --env-file "$SUPABASE_DOCKER_DIR/.env" -f infrastructure/compose.foundation.yml stop
+docker start artsport-v4-db-1 && docker start $(docker ps -aq --filter label=com.docker.compose.project=artsport-v4)
 ```
+
+The containers restart by themselves when Docker starts again, unless they were stopped by hand. On battery this Mac sleeps after a minute and replies stop: keep it plugged in with the lid open.
 
 Never use `down -v` or volume pruning: the volumes hold customer data and WhatsApp sessions.
 
@@ -43,7 +55,7 @@ Backups are not scheduled and are not copied off the machine. Keep the passphras
 WAHA is unofficial and a real account can be banned for automated behaviour. The app therefore:
 
 - ingests and answers only chats in `WAHA_CHAT_ALLOWLIST` (comma-separated `+60…` numbers or chat ids such as `123@lid`); an empty list allows nothing, and other chats are dropped before storage;
-- replies only to customers who wrote first, never to groups, and never uses WAHA for coach notifications or broadcasts;
+- replies only to customers who wrote first and never broadcasts; a coach notice goes to the assigned coach if they agreed to notifications, or to the coach group set in Academy → AI settings when no coach is assigned, and only to allow-listed chats;
 - shows typing before each reply and waits 5–9 s between sends from one worker (`WAHA_HUMANIZE=false` disables this for tests only).
 
 Set the variable in the Compose env file and recreate `wacrm` and `conversation-worker`. Keep volume low: a handful of test chats, no bulk sends, no new number-to-number first contact. Use a dedicated number for production.
@@ -52,9 +64,9 @@ Set the variable in the Compose env file and recreate `wacrm` and `conversation-
 
 Leave `ARTSPORT_DISPATCH_ENABLED=false` until step 5.
 
-1. Model: add the provider to the Hermes support profile, confirm `/v1/toolsets` shows nothing enabled, then load `hermes/skills/`. To enable the read-only MCP server, also put `api-gw` on the `hermes-probe` network and uncomment it in `hermes/config.artsport-support.yaml`.
-2. Business data: enter and approve areas, venues, classes, prices, schedules and coaches under Academy.
-3. Notion: set `NOTION_TOKEN` (read-only integration, root page only) and `ARTSPORT_ACCOUNT_ID`; sync, review, publish.
+1. Model: set `OPENCODE_GO_API_KEY` for Hermes and the worker; choose the model in Academy → AI settings and confirm `/v1/toolsets` shows nothing enabled. The worker puts `hermes/skills/` into the prompt; the read-only MCP server is not connected. After changing the model, try a few questions in Academy → Knowledge base before it answers real parents.
+2. Business data: enter and approve areas, venues, classes, prices, schedules and coaches under Academy (the pages say what is still missing), and fill in the knowledge templates.
+3. Notion, only to import more pages: set `NOTION_TOKEN` (read-only integration, root page only) and `ARTSPORT_ACCOUNT_ID`, then open Notion import from Academy → Knowledge base; sync, review, publish.
 4. Channels: pair the WhatsApp number (WAHA) under Settings → WhatsApp: Start, then scan the QR code. The Meta (Cloud API) screens are hidden (`META_ENABLED` in `src/lib/features.ts`).
 5. Set `ARTSPORT_WORKER_ENABLED=true` and `ARTSPORT_DISPATCH_ENABLED=true`, keep new conversations on HUMAN, and switch single test chats to AI.
 6. Domain: set `TUNNEL_TOKEN`, add `--profile tunnel`. Never expose Studio, Hermes or WAHA.
