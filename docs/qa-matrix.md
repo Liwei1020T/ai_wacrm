@@ -57,3 +57,5 @@ QA-07/08/10/11/13/14/15/20/25/31/32/34 have supplemental local checks in the [im
 QA-14/20/21/22/25/31/32/34 have additional local regression evidence above 61cbffa in the implementation log. The 14-case model smoke run covers structured replies and proposals only. No live channel sign-off.
 
 2026-12-13 · Migration 130, working tree above 61cbffa. Additional local evidence for QA-06/13/14/20/23/32/34 is in the reception entry in implementation-status.md. Isolated SQL replay and a mocked mobile/desktop component preview do not promote any live channel gate.
+
+2026-12-13 · Working tree above 2f2cd41, migration 131. Local regressions cover QA-07/08/14/23/31. See verify-confirm-failures.sql for bounded retries, verify-booking-agent.sql for distinct reminder and reply receipts, and agent-operations.test.ts for child identity, numbered offers and Chinese names in English/Malay conversations. Live status unchanged.

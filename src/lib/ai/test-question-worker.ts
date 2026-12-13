@@ -54,7 +54,7 @@ export async function answerNextTestQuestion(
     const signal = AbortSignal.timeout(95000)
     const attempt = async () => {
       const output = await runModel(db, generate, input, account_id, conversation_id ?? null, conversation_id ? 'draft' : 'test', signal, { start })
-      return checkReplyLanguage(asked, planTurn(output, { accountId, ...scoped }))
+      return checkReplyLanguage(asked, planTurn(output, { accountId, ...scoped }), scoped)
     }
     // Real chats retry a rejected model turn with backoff; a queued one gets one immediate retry.
     const turn = await attempt().catch(attempt)

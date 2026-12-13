@@ -33,6 +33,12 @@ begin
 end;
 $$;
 
+-- Force the same retryable SQLSTATE that a busy session lock produces.
+create function pg_temp.busy_student() returns trigger language plpgsql as $$
+begin
+  raise exception 'synthetic contention' using errcode = '55P03';
+end $$;
+
 do $$
 declare
   u uuid := gen_random_uuid(); acc uuid; area uuid; venue uuid; class uuid; sched uuid;
@@ -58,6 +64,30 @@ begin
   create_turn := jsonb_build_object('reply', 'summary', 'language', 'zh', 'draft', jsonb_build_object(
     'action', 'CREATE', 'ready', true, 'successText', 'booked', 'fields', jsonb_build_object(
       'studentName', 'Mei', 'studentAge', 8, 'parentName', 'P', 'contactPhone', '+60120000001', 'sessionId', s1)));
+  -- Roll back just this scenario so the normal confirmation cases can reuse the conversation.
+  begin
+    job := pg_temp.summary_then_yes(conv, acc, create_turn, 'busy');
+    create trigger simulate_contention before insert on public.students
+      for each row execute function pg_temp.busy_student();
+    update app_private.conversation_pending set lease_until=null, lease_token=null, attempt_count=0
+      where conversation_id=conv;
+    for i in 1..5 loop
+      update app_private.conversation_pending set next_run_at=statement_timestamp()-interval '1 second' where conversation_id=conv;
+      if exists(select from public.claim_agent_work()) then raise exception 'Confirmation fell through to model'; end if;
+      if not exists(select from app_private.conversation_pending where conversation_id=conv and attempt_count=i
+        and lease_token is null and next_run_at>statement_timestamp() and (dead_lettered_at is not null)=(i=5))
+        then raise exception 'Attempt % not persisted', i; end if;
+    end loop;
+    perform public.claim_agent_work();
+    if (select handling_mode from public.conversations where id=conv)<>'HUMAN'
+      or exists(select from public.trial_bookings where account_id=acc)
+      or exists(select from public.students where contact_id=contact)
+      or (select count(*) from app_private.ai_reply_outbox where conversation_id=conv and kind='HANDOFF_NOTICE')<>1
+      then raise exception 'Expected one handoff and no booking after retry exhaustion'; end if;
+    raise exception using errcode='Z0001';
+  exception when sqlstate 'Z0001' then null;
+  end;
+
   job := pg_temp.summary_then_yes(conv, acc, create_turn, 'c1');
   update public.class_sessions set trial_available = false where id = s1;
   outcome := public.try_confirm_draft(conv, job.lease_token, job.message_revision);

@@ -88,6 +88,26 @@ begin
   if exists(select from public.reception_trends(acc)) or public.reception_detail(conv) is not null or public.reception_conversion(acc) is not null
     or exists(select from public.reply_reviews where account_id=acc) then raise exception 'Review scope'; end if;
   reset role;
+  -- A reminder and the actual reply can have the same revision. Each has its own receipt.
+  begin
+    insert into app_private.ai_reply_outbox(account_id,conversation_id,message_revision,ownership_version,
+      reply_text,status,kind)
+    select acc,conv,message_revision,ownership_version,'reminder','PENDING','TRIAL_REMINDER'
+      from app_private.ai_reply_outbox where id=n.id returning id into pending_id;
+    update app_private.ai_reply_outbox set status='PROCESSING' where id=pending_id;
+    update app_private.ai_reply_outbox set status='SENT',sent_at=clock_timestamp() where id=pending_id;
+    update app_private.ai_reply_outbox set status='DELIVERED' where id=pending_id;
+    if (select count(*) from public.agent_attempts where conversation_id=conv and receipt_status='DELIVERED')<>1
+      then raise exception 'Reminder receipt applied to another message'; end if;
+    perform set_config('request.jwt.claims',json_build_object('sub',u,'role','authenticated')::text,true);
+    if not exists(select from public.agent_attempts a where a.conversation_id=conv and a.outbox_id=pending_id
+      and a.receipt_status='DELIVERED' and public.reception_detail(conv,a.id)->>'reply'='reminder')
+      or not exists(select from public.agent_attempts a where a.conversation_id=conv and a.outbox_id=n.id
+      and a.receipt_status is null and public.reception_detail(conv,a.id)->>'reply'='summary')
+      then raise exception 'Wrong review or receipt for shared revision'; end if;
+    raise exception using errcode='Z0001';
+  exception when sqlstate 'Z0001' then null;
+  end;
   update app_private.ai_reply_outbox set offered_sessions='[{"id":"slot","class":"Basic","venue":"Hall"}]' where id=n.id;
   if public.agent_offers(conv)#>>'{0,id}' is distinct from 'slot' then raise exception 'Offer not visible'; end if;
   begin

@@ -251,7 +251,7 @@ async function answerTurn(db: SupabaseClient, generate: Generate, search: Knowle
       const output = await runModel(db, generate, input, accountId, conversation_id, 'auto', signal,
         { start, revision: lease.p_message_revision, context: searching - start, search: Date.now() - searching })
       signal.throwIfAborted()
-      turn = checkReplyLanguage(question, planTurn(output, { accountId, ...business }))
+      turn = checkReplyLanguage(question, planTurn(output, { accountId, ...business }), business)
     }
     signal.throwIfAborted()
   } catch (error) {

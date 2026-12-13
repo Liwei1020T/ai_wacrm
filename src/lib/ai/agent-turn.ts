@@ -138,11 +138,22 @@ function text(value: unknown, max: number): string | undefined {
   return value.trim() || undefined
 }
 
-// The model sometimes answers a Chinese message in Malay or English; a thrown turn is retried.
-// Six Han characters keeps a Chinese name inside an English message from tripping it.
-export function checkReplyLanguage(customerText: string, turn: Turn): Turn {
+// Accept a bare name only when the proposal actually fills a missing name in the
+// existing conversation language. A short question must still trigger the language check.
+function suppliedName(text: string, turn: Turn, context?: Pick<AgentContext, 'memory' | 'draft'>) {
+  const prior = context?.draft
+  const next = turn.draft
+  if (prior?.action !== 'CREATE' || prior.status !== 'COLLECTING' || next?.action !== 'CREATE' ||
+    context?.memory?.language !== turn.language || turn.language === 'zh') return false
+  const name = text.trim()
+  if (!/^\p{Script=Han}{2,5}$/u.test(name) || /多少|几岁|价格|收费|学费|费用|怎么|哪里|几点|可以吗|试课|取消|改期/.test(name)) return false
+  return ['studentName', 'parentName'].some(field => !prior.fields[field] && next.fields[field] === name)
+}
+
+export function checkReplyLanguage(customerText: string, turn: Turn, context?: Pick<AgentContext, 'memory' | 'draft'>): Turn {
   const han = (value: string) => (value.match(/\p{Script=Han}/gu) ?? []).length
-  if (turn.reply && (han(customerText) >= 6 || (han(customerText) >= 2 && !/[a-z]/i.test(customerText))) && han(turn.reply) === 0) throw new Error('Reply language mismatch')
+  if (turn.reply && (han(customerText) >= 6 || (han(customerText) >= 2 && !/[a-z]/i.test(customerText))) && han(turn.reply) === 0
+    && !suppliedName(customerText, turn, context)) throw new Error('Reply language mismatch')
   return turn
 }
 
@@ -281,7 +292,8 @@ export function planTurn(raw: unknown, context: AgentContext): Turn {
     const same = (a: unknown, b: unknown) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase()
     if (student && ((proposedName && !same(proposedName, student.name)) ||
       (action.studentAge != null && action.studentAge !== student.age))) return { ...base, reply: '', handoff: 'STUDENT_CHANGED' }
-    const changed = (student && !prior.studentName && !prior.studentId) || (student && prior.studentId && student.id !== prior.studentId) ||
+    // Numbered choices can precede identification. Only a conflicting identity starts a new draft.
+    const changed = (student && prior.studentId && student.id !== prior.studentId) ||
       (prior.studentName && (proposedName || student) && !same(proposedName ?? student?.name, prior.studentName))
     const previous = changed ? {} : prior
     const age = action.studentAge ?? student?.age ?? previous.studentAge

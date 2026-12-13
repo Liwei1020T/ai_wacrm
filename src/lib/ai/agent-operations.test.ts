@@ -112,3 +112,29 @@ it('keeps Butterworth pricing when a Bukit Mertajam conversation switches to 北
   expect(turn.reply).toContain('RM145')
   expect(turn.reply).not.toContain('RM120')
 })
+
+it('keeps a numbered offer when the family identifies the first student by ID', () => {
+  const student = { id: 'child', name: 'Mei', age: 9, enrolled: false }
+  const family = { ...base, students: [student] }
+  const options = planTurn(out({ type: 'OPTIONS', sessions: ['s2', 's1'] }), family)
+  const choice = selectedOffer(1, options.offers!, family)
+  const draft = { action: 'CREATE', status: 'COLLECTING', fields: choice.draft!.fields }
+  const identify = out({ type: 'PROPOSE_BOOKING', studentId: student.id, parentName: 'Parent' })
+  expect(planTurn(identify, { ...family, draft }).draft).toMatchObject({
+    ready: true, fields: { studentId: 'child', studentAge: 9, sessionId: 'two' },
+  })
+  const sibling = { ...draft, fields: { ...draft.fields, studentId: 'other', studentName: 'Lin' } }
+  expect(planTurn(identify, { ...family, draft: sibling }).draft?.fields.sessionId).toBeUndefined()
+})
+
+it.each(['en', 'ms'] as const)('accepts a Chinese name while collecting details in %s', language => {
+  const context = { ...base, memory: { language, interest: null },
+    draft: { action: 'CREATE', status: 'COLLECTING', fields: { sessionId: 'one' } } }
+  const reply = language === 'ms' ? 'Berapa umur pelajar?' : 'How old is the student?'
+  const turn = planTurn(out({ type: 'PROPOSE_BOOKING', studentName: '小明' }, language, reply), context)
+  expect(checkReplyLanguage('小明', turn, context)).toBe(turn)
+  expect(() => checkReplyLanguage('几岁', turn, context)).toThrow()
+  expect(() => checkReplyLanguage('小明', turn, base)).toThrow()
+  const question = planTurn(out({ type: 'PROPOSE_BOOKING', studentName: '价格' }, language, reply), context)
+  expect(() => checkReplyLanguage('价格', question, context)).toThrow()
+})

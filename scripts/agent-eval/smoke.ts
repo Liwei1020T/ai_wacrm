@@ -38,7 +38,7 @@ for (const [name, content, accepts, extra] of cases) {
   try {
     const raw = await generate({ messages, ...receptionHints(scope, content), business: modelBusiness(scope, []) }, AbortSignal.timeout(MODEL_TIMEOUT_MS),
       undefined, u => { tokens = u.totalTokens; prompt = u.promptTokens })
-    const turn = checkReplyLanguage(content, planTurn(raw, { accountId, ...scope }))
+    const turn = checkReplyLanguage(content, planTurn(raw, { accountId, ...scope }), scope)
     const pass = accepts(turn)
     if (!pass) process.exitCode = 1
     console.log(name, pass ? 'PASS' : 'FAIL', Date.now()-start, tokens, prompt, turn.handoff ?? turn.draft?.action ?? 'reply')

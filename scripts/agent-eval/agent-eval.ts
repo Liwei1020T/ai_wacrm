@@ -164,7 +164,7 @@ for (const c of cases.filter(c => !only || only.test(c.name))) {
       try {
         raw = undefined
         raw = await generate({ messages, ...receptionHints(scoped, text), business: modelBusiness(scoped, knowledge) }, AbortSignal.timeout(MODEL_TIMEOUT_MS), model)
-        turn = checkReplyLanguage(text, planTurn(raw, { accountId: ACCOUNT, ...scoped })); error = null; break
+        turn = checkReplyLanguage(text, planTurn(raw, { accountId: ACCOUNT, ...scoped }), scoped); error = null; break
       } catch (e: any) { error = e.message; if (++retries > 1) break; retryLog.push(`${c.name}: ${e.message}`) }
     }
     if (error) { log.push({ text, ms: Date.now() - t0, error }); break }
