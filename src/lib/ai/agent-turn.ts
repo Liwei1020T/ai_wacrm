@@ -292,10 +292,12 @@ export function planTurn(raw: unknown, context: AgentContext): Turn {
     const same = (a: unknown, b: unknown) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase()
     if (student && ((proposedName && !same(proposedName, student.name)) ||
       (action.studentAge != null && action.studentAge !== student.age))) return { ...base, reply: '', handoff: 'STUDENT_CHANGED' }
-    // Numbered choices can precede identification. Only a conflicting identity starts a new draft.
+    // A numbered choice can precede a name. An incompatible age can indicate a different child.
     const changed = (student && prior.studentId && student.id !== prior.studentId) ||
       (prior.studentName && (proposedName || student) && !same(proposedName ?? student?.name, prior.studentName))
-    const previous = changed ? {} : prior
+    const ageConflict = student && !prior.studentId && !prior.studentName &&
+      prior.studentAge != null && prior.studentAge !== student.age
+    const previous = changed || ageConflict ? {} : prior
     const age = action.studentAge ?? student?.age ?? previous.studentAge
     if (age !== undefined && !(Number.isInteger(age) && (age as number) >= 2 && (age as number) <= 99)) {
       throw new Error('Invalid age')
@@ -323,7 +325,12 @@ export function planTurn(raw: unknown, context: AgentContext): Turn {
     }
     const ready = Boolean(chosen && fields.studentName && fields.studentAge && fields.contactPhone
       && (fields.parentName || (age as number) >= 18))
-    if (!ready) return { ...base, reply: own(), draft: { action: 'CREATE', ready, fields, successText: '' } }
+    const chooseAgain = ageConflict && prior.sessionId && !chosen ? {
+      en: 'Please choose a class time again for this student.',
+      zh: '请为这位学生重新选择上课时间。',
+      ms: 'Sila pilih semula waktu kelas untuk pelajar ini.',
+    }[language] : null
+    if (!ready) return { ...base, reply: chooseAgain ?? own(), draft: { action: 'CREATE', ready, fields, successText: '' } }
     const details = sessionLines(chosen!)
     return {
       ...base,

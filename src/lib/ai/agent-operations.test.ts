@@ -123,6 +123,13 @@ it('keeps a numbered offer when the family identifies the first student by ID', 
   expect(planTurn(identify, { ...family, draft }).draft).toMatchObject({
     ready: true, fields: { studentId: 'child', studentAge: 9, sessionId: 'two' },
   })
+  const matchingAge = { ...draft, fields: { ...draft.fields, studentAge: 9 } }
+  expect(planTurn(identify, { ...family, draft: matchingAge }).draft?.fields.sessionId).toBe('two')
+  const conflictingAge = { ...draft, fields: { ...draft.fields, studentAge: 8 } }
+  expect(planTurn(identify, { ...family, draft: conflictingAge })).toMatchObject({
+    reply: 'Please choose a class time again for this student.',
+    draft: { ready: false, fields: { studentAge: 9, sessionId: undefined } },
+  })
   const sibling = { ...draft, fields: { ...draft.fields, studentId: 'other', studentName: 'Lin' } }
   expect(planTurn(identify, { ...family, draft: sibling }).draft?.fields.sessionId).toBeUndefined()
 })

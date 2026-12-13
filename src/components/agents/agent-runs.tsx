@@ -21,6 +21,7 @@ interface Day {
 
 interface Run {
   conversation_id: string | null
+  outbox_id: string | null
   first_reply: boolean | null
   receipt_ms: number | null
   receipt_status: string | null
@@ -101,7 +102,7 @@ function Activity({ account }: { account: string }) {
     void createClient()
       .from('agent_attempts')
       .select(
-        'id,created_at,purpose,result,policy,elapsed_ms,context_ms,search_ms,model_ms,requested_model,reported_model,tokens,conversation_id,total_ms,debounce_ms,worker_wait_ms,transport_ms,first_reply,receipt_ms,receipt_status,review_flags,reply_reviews(id,category,correction,example_question)'
+        'id,created_at,purpose,result,policy,elapsed_ms,context_ms,search_ms,model_ms,requested_model,reported_model,tokens,conversation_id,outbox_id,total_ms,debounce_ms,worker_wait_ms,transport_ms,first_reply,receipt_ms,receipt_status,review_flags,reply_reviews(id,category,correction,example_question)'
       )
       .eq('account_id', account)
       .order('created_at', { ascending: false })
@@ -338,7 +339,7 @@ function Activity({ account }: { account: string }) {
                   {latest(row).category} · {latest(row).correction}
                 </p>
               )}
-              {row.conversation_id && row.purpose === 'dispatch' && row.result === 'SENT' && (
+              {row.outbox_id && row.conversation_id && row.purpose === 'dispatch' && row.result === 'SENT' && (
                 <ReceptionDetail
                   conversation={row.conversation_id}
                   attempt={row.id}
