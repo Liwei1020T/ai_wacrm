@@ -9,7 +9,7 @@ interface NamedOption { id: string; name: string }
 export interface BookingCatalog { venues: NamedOption[]; classes: NamedOption[] }
 interface StudentOption extends NamedOption { age: number; parent_name: string | null; contact_phone: string }
 interface SessionOption {
-  id: string; start_at: string; venues: { name: string } | null; class_types: { name: string } | null
+  id: string; start_at: string; end_at?: string; venues: { name: string } | null; class_types: { name: string } | null
 }
 
 /** all: every scheduled session (coach assignments), not only trial ones. valueLabel names a value set before the picker loaded. */
@@ -41,9 +41,14 @@ export function BookingPicker({ kind, label, value, onChange, catalog, all, valu
     id: row.id,
     label: 'name' in row
       ? [`${row.name} (${row.age})`, row.parent_name, row.contact_phone].filter(Boolean).join(' · ')
-      : [malaysiaTime(row.start_at), row.venues?.name, row.class_types?.name].filter(Boolean).join(' · '),
+      : [malaysiaTime(row.start_at) + (row.end_at ? " – " + new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kuala_Lumpur', hour: 'numeric', minute: '2-digit' }).format(new Date(row.end_at)) : ""), row.venues?.name, row.class_types?.name].filter(Boolean).join(' · '),
   }))
   if (selected?.id === value && !options.some(option => option.id === value)) options.unshift(selected)
+  function resetSelection() {
+    setPage(0)
+    setSelected(undefined)
+    if (value) onChange('')
+  }
   const filtered = page > 0 || (kind === 'students' ? search : date || venue || classType)
   const empty = filtered ? 'No matches' : kind === 'students' ? 'No students yet' : 'No upcoming sessions'
 
@@ -52,15 +57,15 @@ export function BookingPicker({ kind, label, value, onChange, catalog, all, valu
       <span className="font-medium">{label}</span>
       {kind === 'students' ? (
         <input type="search" aria-label="Search students" placeholder="Search by name or phone" className={FIELD_CLASS} value={search} maxLength={100}
-          onChange={e => { setSearch(e.target.value); setPage(0) }} />
+          onChange={e => { setSearch(e.target.value); resetSelection() }} />
       ) : (
         <div className="grid grid-cols-2 gap-1 @md:grid-cols-3">
-          <input aria-label={`${label} date`} type="date" className={`${FIELD_CLASS} col-span-2 @md:col-span-1`} value={date} onChange={e => { setDate(e.target.value); setPage(0) }} />
-          <select aria-label={`${label} venue`} className={FIELD_CLASS} value={venue} onChange={e => { setVenue(e.target.value); setPage(0) }}>
+          <input aria-label={`${label} date`} type="date" className={`${FIELD_CLASS} col-span-2 @md:col-span-1`} value={date} onChange={e => { setDate(e.target.value); resetSelection() }} />
+          <select aria-label={`${label} venue`} className={FIELD_CLASS} value={venue} onChange={e => { setVenue(e.target.value); resetSelection() }}>
             <option value="">Any venue</option>
             {catalog.venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
           </select>
-          <select aria-label={`${label} class`} className={FIELD_CLASS} value={classType} onChange={e => { setClassType(e.target.value); setPage(0) }}>
+          <select aria-label={`${label} class`} className={FIELD_CLASS} value={classType} onChange={e => { setClassType(e.target.value); resetSelection() }}>
             <option value="">Any class</option>
             {catalog.classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>

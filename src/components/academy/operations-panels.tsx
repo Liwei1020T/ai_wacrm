@@ -2,10 +2,12 @@
 
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
+import { sections, settingsFields, type Section } from '@/lib/academy/settings-sections'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
 import { META_ENABLED } from '@/lib/features'
+import { AgentRuns } from '@/components/agents/agent-runs'
 import { AiUsageCard } from '@/components/agents/ai-usage'
 import { ActionButton, usePending } from './action-button'
 import { api, FIELD_CLASS, malaysiaTime } from './api'
@@ -164,8 +166,9 @@ export function ConnectionsPanel() {
 }
 
 interface Settings {
+  edit_version?: number
   new_conversation_mode: string; daily_ai_turn_limit: number | null; coach_template_name: string | null; coach_template_language: string; coach_group_chat_id: string | null
-  agent_provider: string | null; agent_model: string | null; agent_instructions: string | null
+  fallback_model: string | null; agent_provider: string | null; agent_model: string | null; agent_instructions: string | null
   trial_confirmation_template: Record<TemplateLanguage, string>
   trial_reminder_template: Record<TemplateLanguage, string>
 }
@@ -174,14 +177,51 @@ const TEMPLATE_LANGUAGES: [TemplateLanguage, string][] = [['en', 'English'], ['z
 export function SettingsPanel() {
   const [form, setForm] = useState<Settings | null>(null)
   const [saving, runSave] = usePending()
-  useEffect(() => { void api<{ settings: Settings }>('/api/academy/settings').then(d => d && setForm(d.settings)) }, [])
+  const [saved, setSaved] = useState<Settings | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [retry, setRetry] = useState(0)
+  useEffect(() => {
+    let active = true
+    void api<{ settings: Settings }>('/api/academy/settings').then(d => {
+      if (!active) return
+      setFailed(!d)
+      if (d) { setForm(d.settings); setSaved(d.settings) }
+    })
+    return () => { active = false }
+  }, [retry])
+  const dirty = form && saved ? (Object.keys(sections) as Section[]).filter(k =>
+    JSON.stringify(settingsFields(k, form)) !== JSON.stringify(settingsFields(k, saved))) : []
+  useEffect(() => {
+    if (!dirty.length) return
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = true }
+    const leave = (e: MouseEvent) => {
+      if (e.target instanceof Element && e.target.closest('a[href], nav button') && !window.confirm('Discard unsaved settings?')) {
+        e.preventDefault()
+        e.stopPropagation()
+      }
+    }
+    window.addEventListener('beforeunload', warn)
+    document.addEventListener('click', leave, true)
+    return () => { window.removeEventListener('beforeunload', warn); document.removeEventListener('click', leave, true) }
+  }, [dirty.length])
   const [models, setModels] = useState<string[]>([])
   useEffect(() => { void api<{ models: string[] }>('/api/academy/models').then(d => d && setModels(d.models)) }, [])
-  if (!form) return <p role="status" className={muted}>Loading…</p>
-  const save = () => runSave(async () => { if (await api('/api/academy/settings', 'PUT', form)) toast.success('Saved') })
+  if (failed) return <p role="alert">Settings unavailable. <Button onClick={() => setRetry(n => n + 1)}>Retry</Button></p>
+  if (!form || !saved) return <p role="status" className={muted}>Loading…</p>
+  const save = (section: Section) => runSave(async () => {
+    if (section === 'replies' && form.new_conversation_mode === 'AI' && saved.new_conversation_mode !== 'AI'
+      && !window.confirm('Enable automatic AI replies for new conversations?')) return
+    const fields = settingsFields(section, form)
+    const result = await api<{ version: number }>('/api/academy/settings', 'PUT', { section, version: saved.edit_version ?? 0, ...fields })
+    if (result) {
+      setSaved({ ...saved, ...fields, edit_version: result.version })
+      toast.success('Saved ' + section + ' settings')
+    }
+  })
   return (
     <div className="max-w-2xl space-y-4">
-    <form className="space-y-4" onSubmit={e => { e.preventDefault(); void save() }}>
+    {dirty.length > 0 && <p role="status" className="sticky top-0 z-10 rounded-lg border bg-card p-2 text-sm">Unsaved changes · {dirty.join(', ')}</p>}
+    <form onSubmit={e => { e.preventDefault(); void save('replies') }}>
       <section aria-labelledby="ai-replies-title" className={`${card} space-y-4`}>
         <div>
           <h2 id="ai-replies-title" className="text-sm font-medium">WhatsApp AI replies</h2>
@@ -218,11 +258,20 @@ export function SettingsPanel() {
               {models.map(m => <option key={m} value={m}>{m}</option>)}
             </select>
           </label>
-          <p id="ai-model-help" className={help}>Only OpenCode Go models that passed a test here, pictures included, are listed. After saving, try a question in the knowledge base.</p>
+          <label className="mt-3 block text-sm">Fallback model · OpenCode Go
+            <select className={FIELD_CLASS} value={form.fallback_model ?? ''} onChange={e => setForm({ ...form, fallback_model: e.target.value || null })}>
+              <option value="">Off</option>
+              {models.filter(m => m !== (form.agent_model || 'deepseek-v4.1-flash')).map(m => <option key={m}>{m}</option>)}
+            </select>
+          </label>
+          <p className={help}>One alternate attempt on rate limits or service errors. Shares the same provider quota.</p>
+          <p id="ai-model-help"  className={help}>Only OpenCode Go models that passed a test here, pictures included, are listed. After saving, try a question in the knowledge base.</p>
         </div>
         <ActionButton type="submit" pending={saving}>Save</ActionButton>
       </section>
-      <section aria-labelledby="coach-notices-title" className={`${card} space-y-4`}>
+    </form>
+    <form onSubmit={e => { e.preventDefault(); void save('coaches') }}>
+      <section aria-labelledby="coach-notices-title"  className={`${card} space-y-4`}>
         <h2 id="coach-notices-title" className="text-sm font-medium">Trial notices to coaches</h2>
         <div>
           <label className="block text-sm">Coach WhatsApp group id
@@ -249,12 +298,13 @@ export function SettingsPanel() {
     </form>
     <TemplateEditor id="trial-template" title="Trial confirmation message" fields={PLACEHOLDERS}
       intro="Sent to the parent once a trial is confirmed. Fields in braces are filled in for each booking; a line whose field is empty is left out."
-      value={form.trial_confirmation_template} defaults={DEFAULT_TEMPLATES} saving={saving} onSave={save}
+      value={form.trial_confirmation_template} defaults={DEFAULT_TEMPLATES} saving={saving} onSave={() => save('confirmation')}
       onChange={value => setForm({ ...form, trial_confirmation_template: value })} />
     <TemplateEditor id="reminder-template" title="Day-before reminder" fields={REMINDER_PLACEHOLDERS}
       intro={`Sent from 10:00 the day before each trial, in the parent's language, unless the chat is owned by staff or WhatsApp is unavailable.${META_ENABLED ? ' Meta chats outside the service window go to the trial workbench for manual follow-up.' : ''}`}
-      value={form.trial_reminder_template} defaults={DEFAULT_REMINDERS} saving={saving} onSave={save}
+      value={form.trial_reminder_template} defaults={DEFAULT_REMINDERS} saving={saving} onSave={() => save('reminder')}
       onChange={value => setForm({ ...form, trial_reminder_template: value })} />
+    <AgentRuns />
     <AiUsageCard />
     </div>
   )

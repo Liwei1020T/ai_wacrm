@@ -12,9 +12,6 @@ const BRING_EN = `*What to Bring for Your Free Trial Class*
 3. Covered sports shoes
 4. Enough drinking water
 
-🎁 Special Offer for Siblings & Pairs
-When two children officially enrol together, each child gets a FREE badminton racket, complete with strings and a grip! That means both children are ready to start training without parents having to buy rackets separately. While stocks last. Register together to claim your free rackets!
-
 See you there! Let us know if you need to change the date.`
 
 export const DEFAULT_TEMPLATES: Record<TemplateLanguage, string> = {
@@ -59,9 +56,6 @@ ${BRING_EN}`,
 3. 包头运动鞋
 4. 足够的饮用水
 
-🎁 兄弟姐妹与结伴优惠
-两位小朋友一起正式报名，每人免费获得一支羽毛球拍（含线和手胶），家长不必另外买拍。送完为止，一起报名即可领取！
-
 到时见！如需更改日期，请告诉我们。`,
   ms: `Hai! Kelas percubaan telah ditempah 🏸
 👤 Pelajar: {student}
@@ -85,9 +79,6 @@ ${BRING_EN}`,
 2. Pakaian sukan
 3. Kasut sukan bertutup
 4. Air minuman yang cukup
-
-🎁 Tawaran Istimewa Adik-Beradik & Berpasangan
-Apabila dua kanak-kanak mendaftar bersama secara rasmi, setiap seorang mendapat raket badminton PERCUMA lengkap dengan tali dan grip! Selagi stok ada. Daftar bersama untuk menuntut raket percuma!
 
 Jumpa nanti! Beritahu kami jika perlu menukar tarikh.`,
 }

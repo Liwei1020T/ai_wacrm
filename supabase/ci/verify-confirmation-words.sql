@@ -8,7 +8,10 @@ begin
       'ya betul', 'baik, terima kasih', '👍', '👌🏻', '✅'] loop
     if not app_private.is_confirmation(t) then raise exception 'not accepted as confirmation: %', t; end if;
   end loop;
-  foreach t in array array['😭', '👎', 'ok 👎', '❌', '不确认', '不可以', '确认吗', '可以？', 'ok?', '好像不行', '对不起', '对了',
+  if app_private.agrees_to('CANCEL','👍') or app_private.agrees_to('RESCHEDULE','确认取消')
+    or not app_private.agrees_to('RESCHEDULE','确认改期') or not app_private.agrees_to('CANCEL','Sahkan pembatalan')
+    then raise exception 'Wrong action confirmation'; end if;
+  foreach t in array array['预约好了','可以预约','Can I','can i please','我可以预约','👍🤔','😭', '👎', 'ok 👎', '❌', '不确认', '不可以', '确认吗', '可以？', 'ok?', '好像不行', '对不起', '对了',
       'confirm later', 'ok but change time', 'tak boleh', '好的 可以换星期日吗', '谢谢', '嗯', 'no', '', null] loop
     if app_private.is_confirmation(t) then raise exception 'wrongly accepted as confirmation: %', t; end if;
   end loop;

@@ -6,7 +6,10 @@ import {
   DEFAULT_REMINDERS, DEFAULT_TEMPLATES, REMINDER_PLACEHOLDERS, templateError, type TemplateLanguage,
 } from '@/lib/ai/confirmation-template'
 
-const DEFAULTS = { new_conversation_mode: 'HUMAN', daily_ai_turn_limit: null, coach_template_name: null, coach_template_language: 'en_US', coach_group_chat_id: null, agent_provider: null, agent_model: null, agent_instructions: null }
+import { REPLY_MODELS } from '@/lib/academy/reply-models'
+import { sections, settingsFields, type Section } from '@/lib/academy/settings-sections'
+
+const DEFAULTS = { new_conversation_mode: 'HUMAN', daily_ai_turn_limit: null, coach_template_name: null, coach_template_language: 'en_US', coach_group_chat_id: null, agent_provider: null, fallback_model: null, agent_model: null, agent_instructions: null }
 const LANGUAGES: TemplateLanguage[] = ['en', 'zh', 'ms']
 
 /** The templates to store, or an error message. Unchanged defaults stay unsaved, so later improvements reach this account. */
@@ -44,7 +47,13 @@ export async function PUT(request: Request) {
   try {
     const { accountId, limited } = await requireAdminWrite()
     if (limited) return limited
-    const body = await request.json().catch(() => null)
+    const input = await request.json().catch(() => null)
+    const section = input?.section as Section | undefined
+    if (section !== undefined && (typeof section !== 'string' || !Object.hasOwn(sections, section)
+      || !Number.isSafeInteger(input.version) || sections[section].some(key => !Object.hasOwn(input, key)))) {
+      return NextResponse.json({ error: 'Invalid settings section' }, { status: 400 })
+    }
+    const body = section ? { ...DEFAULTS, ...settingsFields(section, input) } : input
     // Empty = no daily limit (never read it as 0, which pauses the AI).
     const rawLimit = body?.daily_ai_turn_limit
     const limit = rawLimit === null || rawLimit === undefined || rawLimit === '' ? null : Number(rawLimit)
@@ -52,6 +61,10 @@ export async function PUT(request: Request) {
     const language = String(body?.coach_template_language ?? 'en_US')
     const group = String(body?.coach_group_chat_id ?? '').trim()
     const model = String(body?.agent_model ?? '').trim()
+    const fallback = String(body?.fallback_model ?? '').trim()
+    if (fallback && (!REPLY_MODELS.includes(fallback) || fallback === (model || 'deepseek-v4.1-flash'))) {
+      return NextResponse.json({ error: 'Select a different approved fallback model' }, { status: 400 })
+    }
     const provider = model ? String(body?.agent_provider ?? '') : ''
     const instructions = String(body?.agent_instructions ?? '').trim()
     if (instructions.length > 4000) {
@@ -68,12 +81,23 @@ export async function PUT(request: Request) {
     const reminders = savedTemplates(body?.trial_reminder_template, DEFAULT_REMINDERS, REMINDER_PLACEHOLDERS)
     const problem = typeof templates === 'string' ? templates : typeof reminders === 'string' ? reminders : null
     if (problem) return NextResponse.json({ error: problem }, { status: 400 })
-    const { error } = await supabaseAdmin().from('business_settings').upsert({
+    const values = {
       account_id: accountId, new_conversation_mode: body.new_conversation_mode, daily_ai_turn_limit: limit,
       coach_template_name: template || null, coach_template_language: language, coach_group_chat_id: group || null, trial_confirmation_template: templates, trial_reminder_template: reminders,
-      agent_provider: provider || null, agent_model: model || null, agent_instructions: instructions || null,
-    })
-    return error ? databaseError(error) : NextResponse.json({ ok: true })
+      fallback_model: fallback || null, agent_provider: provider || null, agent_model: model || null, agent_instructions: instructions || null,
+    }
+    const table = supabaseAdmin().from('business_settings')
+    const current = await table.select('edit_version').eq('account_id', accountId).maybeSingle()
+    if (current.error) return databaseError(current.error)
+    const expected = section ? input.version : current.data?.edit_version ?? 0
+    const conflict = () => NextResponse.json({ error: 'Settings changed. Reload before saving again.' }, { status: 409 })
+    if (expected !== (current.data?.edit_version ?? 0)) return conflict()
+    const patch = { ...(section ? settingsFields(section, values) : values), edit_version: expected + 1 }
+    const result = current.data
+      ? await table.update(patch).eq('account_id', accountId).eq('edit_version', expected).select('edit_version').maybeSingle()
+      : await table.insert({ account_id: accountId, ...patch }).select('edit_version').maybeSingle()
+    if (result.error) return result.error.code === '23505' ? conflict() : databaseError(result.error)
+    return result.data ? NextResponse.json({ ok: true, version: result.data.edit_version }) : conflict()
   } catch (error) {
     return toErrorResponse(error)
   }

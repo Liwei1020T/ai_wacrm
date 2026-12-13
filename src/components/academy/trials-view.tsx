@@ -53,6 +53,7 @@ export function TrialsView({ bookingId, openResult, task }: { bookingId?: string
   const [reference, setReference] = useState('')
   const requestId = useRef(0)
   const [page, setPage] = useState(0)
+  const [expanded, setExpanded] = useState(false)
   const [create, setCreate] = useState({ studentId: '', sessionId: '', reason: '' })
   const [change, setChange] = useState<{ booking: Booking; action: string; sessionId: string; reason: string } | null>(null)
   const requestedResult = useRef(openResult)
@@ -102,8 +103,10 @@ export function TrialsView({ bookingId, openResult, task }: { bookingId?: string
 
       {canEdit && (
         <section aria-labelledby="new-booking" className={PANEL_CLASS}>
-        <header className={PANEL_HEADER_CLASS}><h2 id="new-booking" className="font-semibold">Book a trial</h2></header>
-        <form aria-label="New booking" className="grid gap-x-2 gap-y-4 p-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" onSubmit={async e => {
+        <header className={PANEL_HEADER_CLASS}><h2 id="new-booking" className="font-semibold">Book a trial</h2>
+          <Button type="button" className="ml-auto sm:hidden" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? 'Collapse' : 'New booking'}</Button>
+        </header>
+        <form aria-label="New booking" className={`grid gap-x-2 gap-y-4 p-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] ${expanded ? '' : 'max-sm:hidden'}`} onSubmit={async e => {
           e.preventDefault()
           void runCreate(async () => {
             if (!await api('/api/bookings', 'POST', create)) return
@@ -113,11 +116,11 @@ export function TrialsView({ bookingId, openResult, task }: { bookingId?: string
           })
         }}>
           <BookingPicker kind="students" label="Student" catalog={catalog} value={create.studentId}
-            onChange={studentId => setCreate({ ...create, studentId })} />
-          <BookingPicker kind="sessions" label="Session" catalog={catalog} value={create.sessionId}
+            onChange={studentId => setCreate({ studentId, sessionId: '', reason: '' })} />
+          <BookingPicker key={create.studentId} kind="sessions" label="Session" catalog={catalog} value={create.sessionId}
             onChange={sessionId => setCreate({ ...create, sessionId })} />
           <label className="text-sm">Reason / note<input className={FIELD_CLASS} value={create.reason} onChange={e => setCreate({ ...create, reason: e.target.value })} /></label>
-          <div className="flex items-end md:justify-end"><ActionButton type="submit" pending={creating}>Book trial</ActionButton></div>
+          <div className="flex items-end md:justify-end"><ActionButton type="submit" pending={creating} disabled={!create.studentId || !create.sessionId}>Book trial</ActionButton></div>
         </form>
         </section>
       )}
@@ -125,6 +128,10 @@ export function TrialsView({ bookingId, openResult, task }: { bookingId?: string
       <section aria-labelledby="bookings" className={PANEL_CLASS}>
         <header className={PANEL_HEADER_CLASS}>
           <h2 id="bookings" className="scroll-mt-4 font-semibold">Bookings</h2>
+          {!bookingId && <Button variant="outline" size="sm" onClick={() => {
+            setReference('')
+            updateFilters({ date: new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kuala_Lumpur' }).format(new Date()), status: 'CONFIRMED', venue: '', reference: '' })
+          }}>Today’s trials</Button>}
           {bookingId && <Link href="/trials#bookings" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>Show all</Link>}
         </header>
         <div className="space-y-3 p-4">

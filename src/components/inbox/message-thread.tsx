@@ -51,6 +51,8 @@ import {
 import { deleteAccountMedia } from "@/lib/storage/upload-media";
 import { TemplatePicker } from "./template-picker";
 import { META_ENABLED } from "@/lib/features";
+import { useCan } from "@/hooks/use-can";
+import { FamilyTrials } from "./family-trials";
 import { OwnershipBar } from "./ownership-bar";
 import { buildReplyPreview } from "./reply-quote";
 import {
@@ -769,15 +771,23 @@ export function MessageThread({
     [conversation, onNewMessage, onUpdateMessage, t, user?.id],
   );
 
+  const canResolve = useCan("edit-settings");
   const handleStatusChange = useCallback(
     async (status: ConversationStatus) => {
       if (!conversation) return;
 
       const supabase = createClient();
-      await supabase
+      const { data, error } = await supabase
         .from("conversations")
         .update({ status })
-        .eq("id", conversation.id);
+        .eq("id", conversation.id)
+        .eq("status", conversation.status)
+        .select("status")
+        .maybeSingle();
+      if (error || data?.status !== status) {
+        toast.error("Status not saved. Refresh the conversation and try again.");
+        return;
+      }
 
       onStatusChange(conversation.id, status);
     },
@@ -1040,12 +1050,12 @@ export function MessageThread({
               type="button"
               onClick={onBack}
               aria-label={t("backToConversations")}
-              className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground lg:hidden"
+              className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground lg:hidden"
             >
               <ArrowLeft className="h-5 w-5" />
             </button>
           )}
-          <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-muted text-sm font-medium text-foreground max-sm:hidden">
+          <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-muted text-sm font-medium text-foreground max-sm:hidden">
             {displayName.charAt(0).toUpperCase()}
           </div>
           <div className="min-w-0">
@@ -1111,7 +1121,7 @@ export function MessageThread({
               aria-label={t("refreshConversation")}
               title={t("refresh")}
               className={cn(
-                "inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-60",
+                "inline-flex h-7 w-7 max-sm:size-10 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-60",
               )}
             >
               <RefreshCw
@@ -1120,10 +1130,11 @@ export function MessageThread({
             </button>
           )}
 
+          <FamilyTrials key={contact.id} contactId={contact.id} canBook={canResolve} />
           {/* Status dropdown */}
           <DropdownMenu>
             <DropdownMenuTrigger className={cn(
-                  "inline-flex items-center justify-center h-7 gap-1 px-2 text-xs rounded-md hover:bg-muted",
+                  "inline-flex items-center justify-center h-7 max-sm:min-h-10 gap-1 px-2 text-xs rounded-md hover:bg-muted",
                   currentStatus?.color ?? "text-muted-foreground"
                 )}>
                 {currentStatus ? t(`status${currentStatus.label}`) : t("status")}
@@ -1133,7 +1144,7 @@ export function MessageThread({
               align="end"
               className="border-border bg-popover"
             >
-              {STATUS_OPTIONS.map((opt) => (
+              {STATUS_OPTIONS.filter(opt => !canResolve || opt.value !== "closed").map((opt) => (
                 <DropdownMenuItem
                   key={opt.value}
                   onClick={() => handleStatusChange(opt.value)}
@@ -1149,7 +1160,7 @@ export function MessageThread({
           <DropdownMenu>
             <DropdownMenuTrigger
               className={cn(
-                "inline-flex items-center justify-center h-7 gap-1 px-2 text-xs rounded-md hover:bg-muted",
+                "inline-flex items-center justify-center h-7 max-sm:min-h-10 gap-1 px-2 text-xs rounded-md hover:bg-muted",
                 assignedAgentId ? "text-primary" : "text-muted-foreground"
               )}
             >
@@ -1310,7 +1321,20 @@ export function MessageThread({
         )}
       </div>
 
-      <OwnershipBar key={`${conversation.id}:${conversation.ownership_version}`} conversation={conversation} handlerName={currentAssignee?.full_name} />
+      {conversation.handoff_reason && conversation.status !== "closed" && conversation.handling_mode === "HUMAN" && (
+        <details className="border-t bg-card px-4 text-xs">
+          <summary className="flex min-h-10 cursor-pointer items-center font-medium">Review handoff · last messages</summary>
+          <dl className="max-h-32 space-y-1 overflow-auto pb-2">
+            {messages.filter(m => m.content_text).slice(-4).map(m => (
+              <div key={m.id} className="break-words">
+                <dt className="inline font-medium">{m.sender_type === "customer" ? "Customer" : m.sender_type === "agent" ? "Staff" : "Assistant"} · </dt>
+                <dd className="inline">{m.content_text}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      )}
+      <OwnershipBar onResolved={() => onStatusChange(conversation.id, "closed")} key={`${conversation.id}:${conversation.ownership_version}`} conversation={conversation} handlerName={currentAssignee?.full_name} />
 
       {/* Composer */}
       <MessageComposer

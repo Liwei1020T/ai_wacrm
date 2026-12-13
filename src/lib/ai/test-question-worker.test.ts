@@ -9,14 +9,14 @@ const context = { accountId: 'acc', today: '2026-12-10', phone: null, memory: nu
   sessions: [{ id: 's1', startAt: '2099-01-03T01:00:00Z', endAt: '2099-01-03T03:00:00Z', coach: { name: 'Coach Mei', phone: '+60100000003' } }], pricing: [] }
 const answers: Record<string, { data?: unknown; error?: unknown }> = {}
 const rpc = vi.fn((name: string, _args?: unknown) =>
-  name === 'claim_ai_test_question' ? { maybeSingle: async () => answers[name] } : Promise.resolve(answers[name]))
-const db = { rpc } as unknown as SupabaseClient
+  name === 'claim_ai_task' ? { maybeSingle: async () => answers[name] } : Promise.resolve(answers[name]))
+const db = { rpc, from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }) }) }) } as unknown as SupabaseClient
 const finish = () => rpc.mock.calls.find(([name]) => name === 'finish_ai_test_question')?.[1]
 
 beforeEach(() => {
   rpc.mockClear()
   Object.assign(answers, {
-    claim_ai_test_question: { data: { id: 'q1', account_id: 'acc', question: 'What should we bring?' } },
+    claim_ai_task: { data: { id: 'q1', account_id: 'acc', question: 'What should we bring?' } },
     get_agent_test_context: { data: context },
     match_ai_knowledge_fts: { data: [{ content: 'Bring a racket.', title: 'What to bring', rank: 0.4 }] },
     finish_ai_test_question: { data: true },
@@ -25,7 +25,7 @@ beforeEach(() => {
 
 describe('test question worker', () => {
   it('is idle without a question', async () => {
-    answers.claim_ai_test_question = { data: null }
+    answers.claim_ai_task = { data: null }
     await expect(answerNextTestQuestion(db, vi.fn())).resolves.toBe('idle')
   })
 
@@ -63,7 +63,7 @@ describe('test question worker', () => {
   })
 
   it('drafts an Inbox reply from that chat, telling the model a person will send it', async () => {
-    answers.claim_ai_test_question = { data: { id: 'q2', account_id: 'acc', question: 'Inbox draft', conversation_id: 'chat' } }
+    answers.claim_ai_task = { data: { id: 'q2', account_id: 'acc', question: 'Inbox draft', conversation_id: 'chat' } }
     answers.get_agent_context = { data: context }
     vi.mocked(buildConversationContext).mockResolvedValue([{ role: 'user', content: 'What should we bring?' }, { role: 'assistant', content: 'One moment' }])
     const generate = vi.fn(async () => ({ reply: 'Bring a racket.', intent: 'ENQUIRY', language: 'en', action: { type: 'NONE' } }))
@@ -76,11 +76,32 @@ describe('test question worker', () => {
   })
 
   it('never reads a chat of another account', async () => {
-    answers.claim_ai_test_question = { data: { id: 'q3', account_id: 'other', question: 'Inbox draft', conversation_id: 'chat' } }
+    answers.claim_ai_task = { data: { id: 'q3', account_id: 'other', question: 'Inbox draft', conversation_id: 'chat' } }
     answers.get_agent_context = { data: context }
     const generate = vi.fn()
     await answerNextTestQuestion(db, generate)
     expect(generate).not.toHaveBeenCalled()
     expect(finish()).toMatchObject({ p_id: 'q3', p_reply: null, p_handoff: null })
   })
+})
+
+it('uses the prior messages for follow-up questions only', async () => {
+  const previous = [{ role: 'user', content: 'Hi' }, { role: 'assistant', content: 'Hello' }]
+  answers.claim_ai_task = { data: { id: 'test', account_id: 'acc', question: 'When?', test_history: previous } }
+  await answerNextTestQuestion(db, async input => {
+    expect(input.messages).toEqual([...previous, { role: 'user', content: 'When?' }])
+    return { reply: 'Which area?', intent: 'ENQUIRY', action: { type: 'NONE' } }
+  })
+  expect(finish()).toMatchObject({ p_reply: 'Which area?' })
+})
+
+it('simulates a booking for a test only, without using a real student', async () => {
+  answers.claim_ai_task = { data: { id: 'sim', account_id: 'acc', question: 'Please cancel', simulate_booking: true } }
+  await answerNextTestQuestion(db, async input => {
+    expect(input.business.bookings[0].student).toBe('Test Student')
+    return { reply: 'Let me check', language: 'en', intent: 'CANCEL',
+      action: { type: 'PROPOSE_CANCELLATION', bookingId: 'test-booking' } }
+  })
+  expect(finish()).toMatchObject({ p_reply: expect.stringContaining('CONFIRM CANCELLATION') })
+  expect(rpc.mock.calls.some(([name]) => name === 'apply_agent_turn')).toBe(false)
 })

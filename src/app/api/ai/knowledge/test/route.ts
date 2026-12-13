@@ -11,7 +11,7 @@ export async function GET() {
     const { supabase, accountId } = await getCurrentAccount()
     const { data, error } = await supabase
       .from('ai_test_questions')
-      .select('id, question, status, reply, handoff, sources, created_at')
+      .select('id, question, status, reply, handoff, sources, created_at, simulate_booking')
       .eq('account_id', accountId)
       .is('conversation_id', null) // Inbox drafts share the queue (migration 126)
       .order('created_at', { ascending: false })
@@ -35,6 +35,16 @@ export async function POST(request: Request) {
     if (!question || question.length > 500) {
       return NextResponse.json({ error: 'Enter a question of up to 500 characters' }, { status: 400 })
     }
+    let simulate = body.simulate === true
+    let history: unknown[] = []
+    if (body.previousId) {
+      const previous = await supabase.from('ai_test_questions').select('question,reply,test_history,simulate_booking')
+        .eq('account_id', accountId).eq('id', body.previousId).eq('status', 'DONE').is('conversation_id', null).maybeSingle()
+      const row = previous.data
+      if (!row?.reply) return NextResponse.json({ error: 'Choose an answered test question' }, { status: 400 })
+      simulate = row.simulate_booking
+      history = [...(row.test_history ?? []), { role: 'user', content: row.question }, { role: 'assistant', content: row.reply }].slice(-10)
+    }
     const since = new Date(Date.now() - 24 * 3600_000).toISOString()
     const { count, error: countError } = await supabase
       .from('ai_test_questions')
@@ -48,7 +58,7 @@ export async function POST(request: Request) {
     }
     const { data, error } = await supabase
       .from('ai_test_questions')
-      .insert({ account_id: accountId, created_by: userId, question })
+      .insert({ account_id: accountId, created_by: userId, question, simulate_booking: simulate, test_history: history })
       .select('id')
       .single()
     if (error || !data) return NextResponse.json({ error: 'Could not queue the question' }, { status: 500 })

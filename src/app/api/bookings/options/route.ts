@@ -36,7 +36,7 @@ export async function GET(request: Request) {
         ...phoneSearchTerms(search).map(term => `contact_phone.ilike.*${term}*`),
       ].join(','))
     } else {
-      query = supabase.from('class_sessions').select('id, start_at, venues(name), class_types(name)')
+      query = supabase.from('class_sessions').select('id, start_at, end_at, venues(name), class_types(name)')
         .eq('account_id', accountId).eq('status', 'SCHEDULED')
         .gt('start_at', new Date().toISOString()).order('start_at').order('id')
       // Coach assignments may name any session; bookings only trial ones.

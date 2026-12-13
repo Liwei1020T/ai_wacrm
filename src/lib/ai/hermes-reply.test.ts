@@ -135,3 +135,21 @@ it('reads a reply that a model wrapped in a code fence', async () => {
   }, { headers: { 'X-Hermes-Session-Id': new Headers(init?.headers).get('X-Hermes-Session-Id')! } }))
   await expect(createHermesReply('http://hermes:8642', 'key', request)(history, new AbortController().signal)).resolves.toEqual({ reply: 'Hi' })
 })
+
+it('keeps the academy voice for greetings and all skills for business questions or custom instructions', async () => {
+  const prompts: string[] = []
+  const request: typeof fetch = async (_, init) => {
+    prompts.push(JSON.parse(String(init?.body)).messages[0].content)
+    return Response.json({ choices: [{ finish_reason: 'stop', message: { content: '{}' } }] },
+      { headers: { 'X-Hermes-Session-Id': new Headers(init?.headers).get('X-Hermes-Session-Id')! } })
+  }
+  const generate = createHermesReply('http://hermes:8642', 'key', request)
+  for (const [content, instructions] of [['你好',''], ['Hi, what are the fees?', ''], ['Hello', 'Use a formal tone']]) {
+    await generate({ ...history, messages: [{ role: 'user', content }] }, AbortSignal.timeout(1000),
+      { provider: null, model: null, instructions })
+  }
+  expect(prompts[0]).toContain('Art Sport Badminton Academy')
+  expect(prompts[0]).toContain('Bahasa Melayu')
+  expect(prompts[1]).toContain('## artsport-trial-booking')
+  expect(prompts[2]).toContain('Use a formal tone')
+})

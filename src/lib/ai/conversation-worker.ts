@@ -1,5 +1,7 @@
+import { currentQuestion, familyFacts, selectionHints } from './reception.ts'
+import { isSimpleGreeting } from './defaults.ts'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { checkReplyLanguage, planTurn, sessionSlot, type AgentContext, type Turn } from './agent-turn.ts'
+import { checkReplyLanguage, optionNumber, selectedOffer, planTurn, sessionSlot, type AgentContext, type Turn } from './agent-turn.ts'
 import { buildConversationContext } from './context.ts'
 import { pendingPictures } from './pending-media.ts'
 import { transcribeVoice, type Transcribe } from './voice.ts'
@@ -15,32 +17,32 @@ type ModelVenue = { venue: string; area: string; address: string | null; maps: s
 /** Venues that charge the same share one list. `venues: null` is the price where a venue's own list lacks the class. */
 type ModelPriceList = { venues: string[] | null; prices: Omit<AgentContext['pricing'][number], 'venue'>[] }
 export type ModelInput = {
+  selection?: ReturnType<typeof selectionHints>
+  family?: ReturnType<typeof familyFacts>
   messages: ChatMessage[]
   /** Data URLs of pictures the customer just sent. */
   images?: string[]
   business: Omit<AgentContext, 'accountId' | 'sessions' | 'pricing'> & { sessions: ModelSession[]; venues: ModelVenue[]; pricing: ModelPriceList[]; knowledge: string[] }
 }
-export type AgentModel = { provider: string | null; model: string | null; instructions?: string }
+export type AgentModel = { provider: string | null; model: string | null; fallback?: string; instructions?: string }
 export type ModelUsage = { model: string; promptTokens: number; completionTokens: number; totalTokens: number }
 export type Generate = (input: ModelInput, signal: AbortSignal, model?: AgentModel, onUsage?: (usage: ModelUsage) => void) => Promise<unknown>
 
 /** Tokens spent by Hermes, for the AI usage page. Best effort: never delays or fails a reply. */
-export function recordUsage(db: SupabaseClient, accountId: string, conversationId: string | null) {
+export function recordUsage(db: SupabaseClient, accountId: string, conversationId: string | null, draft = false) {
   return ({ model, ...usage }: ModelUsage) => {
-    void logAiUsage(db, { accountId, conversationId, mode: conversationId ? 'auto_reply' : 'draft', provider: 'openai_compatible', model, usage })
+    void logAiUsage(db, { accountId, conversationId, mode: conversationId && !draft ? 'auto_reply' : 'draft', provider: 'openai_compatible', model, usage })
   }
 }
 
 /** The reply model and own instructions an admin set in Academy → AI settings (migrations 101, 120). */
 export async function loadAgentModel(db: SupabaseClient, accountId: string): Promise<AgentModel | undefined> {
-  try {
-    const { data } = await db.from('business_settings').select('agent_provider, agent_model, agent_instructions').eq('account_id', accountId).maybeSingle()
-    const instructions = data?.agent_instructions?.trim()
-    if (!data || (!data.agent_model && !instructions)) return undefined
-    return { provider: data.agent_provider ?? null, model: data.agent_model ?? null, ...(instructions && { instructions }) }
-  } catch {
-    return undefined
-  }
+  const { data, error } = await db.from('business_settings').select('agent_provider, agent_model, agent_instructions, fallback_model').eq('account_id', accountId).maybeSingle()
+  if (error) throw new Error('Agent configuration unavailable')
+  const instructions = data?.agent_instructions?.trim()
+  if (!data || (!data.agent_model && !instructions && !data.fallback_model)) return undefined
+  return { provider: data.agent_provider ?? null, model: data.agent_model ?? null,
+    ...(data.fallback_model && { fallback: data.fallback_model }), ...(instructions && { instructions }) }
 }
 
 // The table repeats every price for every venue (142 rows, 12 different lists on 11 December 2026).
@@ -97,6 +99,64 @@ export function modelBusiness(business: Omit<AgentContext, 'accountId'>, knowled
 // Under the 60 s job lease. A 30 s cut-off restarted slow answers from zero (36-71 s replies on 11 December).
 export const MODEL_TIMEOUT_MS = 45_000
 
+type Business = Omit<AgentContext, 'accountId'>
+
+export function receptionHints(business: Business, question: string) {
+  return {
+    ...(business.sessions.length && { selection: selectionHints(question, business) }),
+    ...(business.familyHistory?.length && { family: familyFacts(business.familyHistory) }),
+  }
+}
+
+export function scopeBusiness(b: Business, messages: ChatMessage[], media = false): Business {
+  if (isSimpleGreeting(messages, b, media))
+    return { ...b, familyHistory: undefined, sessions: [], pricing: [] }
+  if (b.sessions.some(s => !s.area || !s.venue)) return b
+  // A previous area is a preference, never a restriction. Preserve chronological order
+  // and all prices so follow-ups can compare venues and refer to earlier alternatives.
+  return b
+}
+
+export async function runModel(db: SupabaseClient, generate: Generate, input: ModelInput, account: string,
+  chat: string | null, purpose: 'auto' | 'draft' | 'test', signal: AbortSignal,
+  timing: { start: number; revision?: number; context?: number; search?: number }) {
+  const settings = await loadAgentModel(db, account)
+  const attempt = async (model: AgentModel | undefined, fallback: boolean) => {
+    signal.throwIfAborted()
+    const start = Date.now()
+    let used: ModelUsage | undefined
+    let result = 'failed'
+    try {
+      const output = await generate(input, AbortSignal.any([signal, AbortSignal.timeout(MODEL_TIMEOUT_MS)]), model, usage => {
+        used = usage
+        recordUsage(db, account, chat, purpose !== 'auto')(usage)
+      })
+      result = 'returned'
+      return output
+    } catch (e) {
+      const http = /Hermes replied with HTTP (\d{3})/.exec(String(e))
+      result = http ? 'http_' + http[1] : signal.aborted || (e instanceof Error && e.name === 'TimeoutError') ? 'timeout' : 'failed'
+      throw e
+    } finally {
+      void (async () => {
+        const { error } = await db.from('agent_attempts').insert({
+          account_id: account, conversation_id: chat, revision: timing.revision, purpose, result,
+          context_ms: timing.context, search_ms: timing.search, model_ms: Date.now() - start,
+          elapsed_ms: Date.now() - timing.start, requested_model: model?.model ?? 'default',
+          reported_model: used?.model, tokens: used?.totalTokens, provider: model?.provider ?? 'default',
+          policy: fallback ? 'v3-fallback' : 'v3',
+        })
+        if (error) console.warn('Agent metrics unavailable')
+      })().catch(() => {})
+    }
+  }
+  try { return await attempt(settings, false) } catch (error) {
+    if (!settings?.fallback || settings.fallback === settings.model || signal.aborted ||
+      !/Hermes replied with HTTP (429|5\d\d)/.test(String(error))) throw error
+    return attempt({ ...settings, provider: 'opencode-go', model: settings.fallback }, true)
+  }
+}
+
 export async function processNextConversation(
   db: SupabaseClient,
   generate: Generate,
@@ -104,14 +164,16 @@ export async function processNextConversation(
   transcribe?: Transcribe,
   showTyping?: ShowTyping,
 ) {
-  const claim = await db.rpc('claim_conversation_work').maybeSingle()
+  const start = Date.now()
+  const claim = await db.rpc('claim_agent_work').maybeSingle()
   if (claim.error) throw claim.error
   if (!claim.data) return 'idle'
 
-  const { conversation_id, lease_token, message_revision } = claim.data as {
+  const { conversation_id, lease_token, message_revision, confirmation } = claim.data as {
     conversation_id: string
     lease_token: string
     message_revision: number
+    confirmation: string
   }
   const lease = {
     p_conversation_id: conversation_id,
@@ -120,20 +182,27 @@ export async function processNextConversation(
   }
 
   // Confirmations are decided by the database, never by the model.
-  const confirmed = await db.rpc('try_confirm_draft', lease)
-  if (confirmed.error) throw confirmed.error
-  if (confirmed.data === 'COMMITTED') return 'committed'
-  if (confirmed.data === 'HANDOFF') return 'handoff'
+  if (confirmation === 'COMMITTED') return 'committed'
+  if (confirmation === 'HANDOFF') return 'handoff'
   // The database already staged the "pick another session" reply and closed this revision.
-  if (typeof confirmed.data === 'string' && confirmed.data.startsWith('REJECTED:')) return 'rejected'
+  if (typeof confirmation === 'string' && confirmation.startsWith('REJECTED:')) return 'rejected'
 
+  const abort = new AbortController()
+  const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(Math.max(1, 52_000 - (Date.now() - start)))])
   const stopTyping = await showTyping?.(conversation_id)
+  const watchdog = setInterval(async () => {
+    try {
+      const check = await db.rpc('agent_lease_valid', lease)
+      if (check.error || !check.data) abort.abort()
+    } catch { abort.abort() }
+  }, 6000)
   let outcome = 'stale'
   try {
-    outcome = await answerTurn(db, generate, search, transcribe, lease, conversation_id)
+    outcome = await answerTurn(db, generate, search, transcribe, lease, conversation_id, signal, start)
     return outcome
   } finally {
     // A staged reply, or the notice that goes with a handoff, is sent next, so "typing" is not stopped for the customer.
+    clearInterval(watchdog)
     stopTyping?.(outcome === 'staged' || outcome === 'handoff')
   }
 }
@@ -141,17 +210,17 @@ export async function processNextConversation(
 type Lease = { p_conversation_id: string; p_lease_token: string; p_message_revision: number }
 
 async function answerTurn(db: SupabaseClient, generate: Generate, search: KnowledgeSearch, transcribe: Transcribe | undefined,
-  lease: Lease, conversation_id: string): Promise<string> {
+  lease: Lease, conversation_id: string, signal: AbortSignal, start: number): Promise<string> {
   let turn: Turn
   try {
     const loaded = await db.rpc('get_agent_context', { p_conversation_id: conversation_id })
     if (loaded.error || !loaded.data) throw new Error('No agent context')
-    const { accountId, ...business } = loaded.data as AgentContext
+    const { accountId, ...full } = loaded.data as AgentContext
     // Before the history is read, so it carries the words. A turn that outlives the 60 s lease is retried
     // and finds the transcript already saved.
     if (transcribe) {
-      await transcribeVoice(db, accountId, conversation_id, transcribe, [...new Set(business.sessions.map(s => s.venue))],
-        AbortSignal.timeout(20_000), recordUsage(db, accountId, conversation_id))
+      await transcribeVoice(db, accountId, conversation_id, transcribe, [...new Set(full.sessions.map(s => s.venue))],
+        AbortSignal.any([signal, AbortSignal.timeout(20_000)]), recordUsage(db, accountId, conversation_id))
     }
     const messages = await buildConversationContext(db, conversation_id, undefined, { includeAttachments: true })
     const last = messages.at(-1)
@@ -159,20 +228,40 @@ async function answerTurn(db: SupabaseClient, generate: Generate, search: Knowle
     const pictures = await pendingPictures(db, accountId, conversation_id)
     if (!pictures) {
       const handed = await db.rpc('apply_agent_turn', {
-        ...lease, p_turn: { reply: '', language: business.memory?.language ?? 'en', interest: null, handoff: 'UNSUPPORTED_MEDIA' },
+        ...lease, p_turn: { reply: '', language: full.memory?.language ?? 'en', interest: null, handoff: 'UNSUPPORTED_MEDIA' },
       })
       if (handed.error) throw handed.error
       return handed.data ? 'handoff' : 'stale'
     }
     // Only admin-published, enabled documents are searched; a miss is not an error.
-    const knowledge = (await search(accountId, last.content)).map(row => row.content)
-    const input = { messages, business: modelBusiness(business, knowledge), ...(pictures.length && { images: pictures }) }
-    const output = await generate(input, AbortSignal.timeout(MODEL_TIMEOUT_MS), await loadAgentModel(db, accountId),
-      recordUsage(db, accountId, conversation_id))
-    turn = checkReplyLanguage(last.content, planTurn(output, { accountId, ...business }))
+    signal.throwIfAborted()
+    // A bare ordinal belongs to the last delivered list only. Never discard a sibling message in the same batch.
+    const number = !pictures.length && messages.at(-2)?.role === 'assistant' ? optionNumber(last.content) : 0
+    const list = number ? await db.rpc('agent_offers', { p_conversation_id: conversation_id }) : null
+    if (list?.error) throw list.error
+    if (Array.isArray(list?.data)) {
+      turn = selectedOffer(number, list.data, loaded.data)
+    } else {
+      const business = scopeBusiness(full, messages, !!pictures.length)
+      const searching = Date.now()
+      const question = currentQuestion(messages)
+      const knowledge = business !== full && !business.sessions.length ? [] : (await search(accountId, question)).map(row => row.content)
+      const input = { messages, ...receptionHints(business, question),
+        business: modelBusiness(business, knowledge), ...(pictures.length && { images: pictures }) }
+      const output = await runModel(db, generate, input, accountId, conversation_id, 'auto', signal,
+        { start, revision: lease.p_message_revision, context: searching - start, search: Date.now() - searching })
+      signal.throwIfAborted()
+      turn = checkReplyLanguage(question, planTurn(output, { accountId, ...business }))
+    }
+    signal.throwIfAborted()
   } catch (error) {
     // Message only: it names the failure without carrying the customer's text.
-    console.error(`conversation turn failed: ${error instanceof Error ? error.message : 'unknown error'}`)
+    console.error('Conversation turn failed', signal.aborted ? 'expired' : 'rejected')
+    if (/Hermes replied with HTTP (401|403|402)|Agent configuration unavailable/.test(String(error))) {
+      const handed = await db.rpc('apply_agent_turn', { ...lease, p_turn: { reply: '', language: 'en', interest: null, handoff: 'AI_UNAVAILABLE' } })
+      if (handed.error) throw handed.error
+      return handed.data ? 'handoff' : 'stale'
+    }
     const failure = await db.rpc('fail_conversation_work', lease)
     if (failure.error) throw failure.error
     return failure.data ? 'failed' : 'stale'

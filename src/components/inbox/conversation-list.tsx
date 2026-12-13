@@ -123,6 +123,8 @@ export function ConversationList({
     const id = window.setInterval(() => setNow(Date.now()), 60_000);
     return () => window.clearInterval(id);
   }, []);
+  const [loadError, setLoadError] = useState(false);
+  const [retry, setRetry] = useState(0);
   const [loading, setLoading] = useState(true);
   const [wahaContacts, setWahaContacts] = useState<ReadonlySet<string>>(() => new Set());
   // Contact-based filters (issue #272). Tags use OR logic (a conversation
@@ -197,10 +199,12 @@ export function ConversationList({
           hint: error.hint,
           code: error.code,
         });
+        setLoadError(true);
         setLoading(false);
         return;
       }
 
+      setLoadError(false);
       onConversationsLoadedRef.current(normalizeConversations(data ?? []));
       setLoading(false);
     })();
@@ -211,7 +215,7 @@ export function ConversationList({
     // `resyncToken` is included so the parent can force a refetch when
     // the realtime channel reconnects or the tab regains focus — catches
     // up on any events sent while the WS was disconnected or throttled.
-  }, [resyncToken]);
+  }, [resyncToken, retry]);
 
   // Tag definitions for the filter picker — loaded once so labels/colours
   // stay stable regardless of which conversations happen to be loaded.
@@ -353,7 +357,7 @@ export function ConversationList({
                       aria-pressed={active}
                       onClick={() => setFilter(option.value)}
                       className={cn(
-                        "inline-flex h-8 shrink-0 scroll-mx-6 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                        "inline-flex h-8 max-sm:min-h-10 shrink-0 scroll-mx-6 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
                         active ? "border-primary bg-primary text-primary-foreground" : "border-border text-foreground hover:bg-muted",
                       )}
                     >
@@ -366,7 +370,7 @@ export function ConversationList({
                             : option.value === "needs_staff" ? "font-semibold text-red-700" : "text-muted-foreground",
                         )}
                       >
-                        {count}
+                        {loadError || loading ? "—" : count}
                       </span>
                     </button>
                   );
@@ -514,6 +518,10 @@ export function ConversationList({
         )}
       </div>
 
+      {loadError && <div role="alert" className="p-3 text-sm text-destructive">
+        Could not load chats. {conversations.length > 0 && "Showing the last available list."}
+        <button className="ml-2 underline" onClick={() => setRetry(n => n + 1)}>Retry</button>
+      </div>}
       {/* Conversation Items.
           `min-h-0` is load-bearing: a flex child defaults to
           min-height:auto, so without it this ScrollArea grows to fit
@@ -528,7 +536,7 @@ export function ConversationList({
           <div className="flex items-center justify-center py-12">
             <div className="h-5 w-5 rounded-full border-2 border-primary border-t-transparent motion-safe:animate-spin" />
           </div>
-        ) : filtered.length === 0 ? (
+        ) : loadError && !phone && !filtered.length ? null : filtered.length === 0 ? (
           <div className="px-4 py-12 text-center">
             {filter === "all" || search.trim() ? (
               <p className="text-sm text-muted-foreground">{t("noConversations")}</p>

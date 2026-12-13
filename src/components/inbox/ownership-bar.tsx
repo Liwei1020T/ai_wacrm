@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ReceptionDetail } from "../agents/reception-detail";
 import { Bot, ChevronDown, UserRound } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -10,7 +11,7 @@ import { handoffReasonText } from "@/lib/inbox/handoff-reason";
 import type { Conversation } from "@/types";
 
 /** Who answers this thread (SPEC §9). Only admins change it. Keyed by the caller so server changes reset it. */
-export function OwnershipBar({ conversation, handlerName }: { conversation: Conversation; handlerName?: string }) {
+export function OwnershipBar({ conversation, handlerName, onResolved }: { conversation: Conversation; handlerName?: string; onResolved: () => void }) {
   const isAdmin = useCan("edit-settings");
   const [state, setState] = useState({ mode: conversation.handling_mode, version: conversation.ownership_version });
   const [busy, setBusy] = useState(false);
@@ -21,7 +22,10 @@ export function OwnershipBar({ conversation, handlerName }: { conversation: Conv
     const result = await api<{ handling_mode: "AI" | "HUMAN"; ownership_version: number }>(
       `/api/conversations/${conversation.id}/ownership`, "PATCH", { ...body, expectedVersion: state.version },
     );
-    if (result) setState({ mode: result.handling_mode, version: result.ownership_version });
+    if (result) {
+      setState({ mode: result.handling_mode, version: result.ownership_version });
+      if ("resolve" in body) onResolved();
+    }
     setBusy(false);
   }
 
@@ -31,17 +35,18 @@ export function OwnershipBar({ conversation, handlerName }: { conversation: Conv
       <span role="status" className="flex min-w-48 flex-1 items-center gap-1.5 text-muted-foreground">
         {ai ? <Bot className="size-3.5 shrink-0" aria-hidden /> : <UserRound className="size-3.5 shrink-0" aria-hidden />}
         <span>
-          {ai ? "AI is answering this chat" : `${handlerName || "A person"} is handling this chat`}
-          {!ai && conversation.handoff_reason ? ` · ${handoffReasonText(conversation.handoff_reason)}` : ""}
+          {conversation.status === "closed" ? "Chat closed" : ai ? "AI is answering this chat" : handlerName ? "Handled by " + handlerName : "Awaiting staff assignment"}
+          {conversation.status !== "closed" && !ai && conversation.handoff_reason ? ` · ${handoffReasonText(conversation.handoff_reason)}` : ""}
         </span>
       </span>
+      {isAdmin && !ai && <ReceptionDetail conversation={conversation.id} />}
       {isAdmin && (
         <div className="ml-auto flex shrink-0 items-center gap-1">
           <Button size="sm" variant="outline" disabled={busy} onClick={() => command({ mode: ai ? "HUMAN" : "AI" })}>
             {ai ? "Take over" : "Resume AI"}
           </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger disabled={busy} className={buttonVariants({ size: "sm", variant: "ghost" })}>
+          {conversation.status !== "closed" && <DropdownMenu>
+            <DropdownMenuTrigger disabled={busy} className={buttonVariants({ size: "sm", variant: "ghost", className: "max-sm:min-h-10" })}>
               Close <ChevronDown className="size-3.5" aria-hidden />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-72">
@@ -53,7 +58,7 @@ export function OwnershipBar({ conversation, handlerName }: { conversation: Conv
                   onSelect={() => command({ resolve: "HUMAN" })} />
               </DropdownMenuGroup>
             </DropdownMenuContent>
-          </DropdownMenu>
+          </DropdownMenu>}
         </div>
       )}
     </div>

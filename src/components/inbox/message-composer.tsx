@@ -25,6 +25,7 @@ import {
   MessageSquareDashed,
   Zap,
 } from "lucide-react";
+import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { GatedButton } from "@/components/ui/gated-button";
 import {
@@ -119,6 +120,8 @@ export interface MessageComposerHandle {
 // Unsent text per conversation, so switching chats neither loses it nor
 // carries it to someone else. In memory only: a reload clears it.
 const textDrafts = new Map<string, string>();
+// Only the server-issued job ID survives navigation. The server rechecks owner and message version.
+const pendingJobs = new Map<string, string>();
 
 interface MessageComposerProps {
   ref?: Ref<MessageComposerHandle>;
@@ -161,12 +164,17 @@ export function MessageComposer({
   const t = useTranslations("Inbox.composer");
   const tGate = useTranslations("GatedButton");
 
-  const [text, setText] = useState(() => textDrafts.get(conversationId) ?? "");
+  const { user, accountId } = useAuth();
+  const draftKey = [accountId, user?.id, conversationId].join("/");
+  const [resumeJob, setResumeJob] = useState(() => pendingJobs.get(draftKey));
+  const [text, setText] = useState(() => textDrafts.get(draftKey) ?? "");
   useEffect(() => {
-    if (text) textDrafts.set(conversationId, text);
-    else textDrafts.delete(conversationId);
-  }, [conversationId, text]);
+    if (text) textDrafts.set(draftKey, text);
+    else textDrafts.delete(draftKey);
+  }, [draftKey, text]);
   const [sending, setSending] = useState(false);
+  const [suggestion, setSuggestion] = useState("");
+  const [undo, setUndo] = useState<{ before: string; after: string } | null>(null);
   const [drafting, setDrafting] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -287,6 +295,8 @@ export function MessageComposer({
     setSending(true);
     try {
       onSend(trimmed, replyTo?.id);
+      setSuggestion("");
+      setUndo(null);
       setText("");
       if (textareaRef.current) {
         textareaRef.current.style.height = "auto";
@@ -317,16 +327,37 @@ export function MessageComposer({
   // Ask the AI assistant for a suggested reply and drop it into the
   // composer for the agent to edit + send. Read-only server-side —
   // nothing is sent until the agent hits Send.
+  const pendingDraft = useRef<AbortController | null>(null);
+  useEffect(() => () => pendingDraft.current?.abort(), []);
   const handleDraft = useCallback(async () => {
-    if (drafting) return;
+    if (pendingDraft.current) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    pendingDraft.current = controller;
     setDrafting(true);
     try {
-      const res = await fetch("/api/ai/draft", {
-        method: "POST",
+      const lookup = (job: string) => fetch("/api/ai/draft?" + new URLSearchParams({ job, conversation: conversationId }), { signal });
+      let res = resumeJob ? await lookup(resumeJob) : await fetch("/api/ai/draft", {
+        method: "POST", signal,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ conversation_id: conversationId }),
+        body: JSON.stringify({ conversation_id: conversationId, async: true }),
       });
-      const data = await res.json().catch(() => ({}));
+      let data = await res.json().catch(() => ({}));
+      const job = resumeJob ?? data.job;
+      if (job && res.status === 202) {
+        pendingJobs.set(draftKey, job);
+        setResumeJob(job);
+      }
+      while (res.status === 202 && job && !signal.aborted) {
+        await new Promise(resolve => setTimeout(resolve, 1500));
+        res = await lookup(job);
+        data = await res.json().catch(() => ({}));
+      }
+      if (signal.aborted) return;
+      if (res.status < 500 && res.status !== 429) {
+        pendingJobs.delete(draftKey);
+        setResumeJob(undefined);
+      }
       if (!res.ok) {
         toast.error(data.error ?? t("draftFailed"));
         return;
@@ -334,6 +365,10 @@ export function MessageComposer({
       const draftText = typeof data.draft === "string" ? data.draft.trim() : "";
       if (!draftText) {
         toast.error(t("draftEmpty"));
+        return;
+      }
+      if (resumeJob || textareaRef.current?.value.trim()) {
+        setSuggestion(draftText);
         return;
       }
       setText(draftText);
@@ -348,11 +383,12 @@ export function MessageComposer({
         }
       });
     } catch {
-      toast.error(t("aiUnreachable"));
+      if (!signal.aborted) toast.error(t("aiUnreachable"));
     } finally {
+      pendingDraft.current = null;
       setDrafting(false);
     }
-  }, [drafting, conversationId, adjustHeight, t]);
+  }, [conversationId, draftKey, resumeJob, adjustHeight, t]);
 
   // ---- Interactive message + quick replies --------------------------
 
@@ -583,6 +619,31 @@ export function MessageComposer({
 
   return (
     <div className="border-t border-border bg-card p-3">
+      {resumeJob && !drafting && !readOnly && <div className="flex items-center gap-3 text-sm">
+        <button type="button" className="min-h-10 underline" onClick={handleDraft}>Resume AI suggestion</button>
+        <button type="button" className="min-h-10 text-muted-foreground" onClick={() => {
+          pendingJobs.delete(draftKey);
+          setResumeJob(undefined);
+        }}>Dismiss</button>
+      </div>}
+      {drafting && <button className="min-h-10 text-sm underline" onClick={() => pendingDraft.current?.abort()}>Generating suggestion · Stop waiting</button>}
+      {suggestion && <div className="mb-2 rounded-lg bg-muted p-3 text-sm" role="status">
+        <strong>AI suggestion</strong>
+        <p className="my-2 max-h-32 overflow-auto whitespace-pre-wrap">{suggestion}</p>
+        <div className="flex gap-2">{["Append", "Replace"].map(label =>
+          <Button key={label} size="sm" variant="outline" onClick={() => {
+            const after = label === "Append" ? [text, suggestion].filter(Boolean).join("\n") : suggestion;
+            setUndo({ before: text, after });
+            setText(after);
+            setSuggestion("");
+            requestAnimationFrame(adjustHeight);
+          }}>{label}</Button>)}
+          <Button size="sm" variant="ghost" onClick={() => setSuggestion("")}>Dismiss</Button>
+        </div>
+      </div>}
+      {undo && text === undo.after && <Button variant="ghost" size="sm" onClick={() => {
+        setText(undo.before); setUndo(null); requestAnimationFrame(adjustHeight);
+      }}>Undo AI edit</Button>}
       {replyTo && (
         <div className="mb-2">
           <ReplyQuote
@@ -668,7 +729,7 @@ export function MessageComposer({
           <Button
             size="sm"
             onClick={stopRecording}
-            className="h-9 w-9 shrink-0 bg-primary p-0 hover:bg-primary/90"
+            className="h-9 w-9 max-sm:size-10 shrink-0 bg-primary p-0 hover:bg-primary/90"
             title={t("stopAndAttach")}
           >
             <Square className="h-4 w-4" />
@@ -692,7 +753,7 @@ export function MessageComposer({
                     : t("attachMedia")
               }
               aria-label={t("attachMedia")}
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md p-0 text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-9 w-9 max-sm:size-10 shrink-0 items-center justify-center rounded-md p-0 text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
             >
               {busy ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -735,7 +796,7 @@ export function MessageComposer({
                     : t("moreActions")
               }
               aria-label={t("moreActions")}
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md p-0 text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-9 w-9 max-sm:size-10 shrink-0 items-center justify-center rounded-md p-0 text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Plus className="h-4 w-4" />
             </DropdownMenuTrigger>
@@ -761,7 +822,7 @@ export function MessageComposer({
               gateReason={tGate("reasons.sendMessages")}
               title={readOnly ? undefined : t("sendTemplate")}
               aria-label={t("sendTemplate")}
-              className="h-9 w-9 shrink-0 p-0 text-muted-foreground hover:text-foreground"
+              className="h-9 w-9 max-sm:size-10 shrink-0 p-0 text-muted-foreground hover:text-foreground"
               onClick={onOpenTemplates}
             >
               <LayoutTemplate className="h-4 w-4" />
@@ -776,7 +837,7 @@ export function MessageComposer({
             disabled={drafting}
             title={readOnly ? undefined : t("draftWithAI")}
             aria-label={t("draftWithAI")}
-            className="h-9 w-9 shrink-0 p-0 text-muted-foreground hover:text-primary"
+            className="h-9 w-9 max-sm:size-10 shrink-0 p-0 text-muted-foreground hover:text-primary"
             onClick={handleDraft}
           >
             {drafting ? (
@@ -823,7 +884,7 @@ export function MessageComposer({
               disabled={!text.trim() || sessionExpired || sending}
               onClick={handleSend}
               aria-label={t("send")}
-              className="h-9 w-9 bg-primary p-0 hover:bg-primary/90 disabled:opacity-40"
+              className="h-9 w-9 max-sm:size-10 bg-primary p-0 hover:bg-primary/90 disabled:opacity-40"
             >
               <Send className="h-4 w-4" />
             </GatedButton>
@@ -965,7 +1026,7 @@ function MediaDraftPreview({
           disabled={busy}
           onClick={onSend}
           className={cn(
-            "h-9 w-9 shrink-0 bg-primary p-0 hover:bg-primary/90 disabled:opacity-40",
+            "h-9 w-9 max-sm:size-10 shrink-0 bg-primary p-0 hover:bg-primary/90 disabled:opacity-40",
             draft.kind === "audio" && "ml-auto",
           )}
         >

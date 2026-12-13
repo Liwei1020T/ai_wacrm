@@ -83,10 +83,10 @@ end $$;
 SQL
 claims() { run_psql -XAtq -v ON_ERROR_STOP=1; }
 budget_output=$(mktemp /tmp/artsport-budget.XXXXXX)
-echo "begin; select count(*) from public.claim_conversation_work(); select pg_sleep(3); commit;" | claims > "$budget_output" &
+echo "begin; select count(*) from public.claim_agent_work(); select pg_sleep(3); commit;" | claims > "$budget_output" &
 first=$!
 sleep 1
-second=$(echo "select count(*) from public.claim_conversation_work();" | claims)
+second=$(echo "select count(*) from public.claim_agent_work();" | claims)
 wait $first
 started=$(( $(head -1 "$budget_output") + second )); rm -f "$budget_output"
 [ "$started" = 1 ] || { echo "FAILED: $started AI turns started under a limit of 1" >&2; exit 1; }

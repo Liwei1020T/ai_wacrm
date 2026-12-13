@@ -88,7 +88,7 @@ begin
   select * into strict n from public.claim_ai_dispatch_work();
   perform public.finish_ai_dispatch_work(n.id, n.dispatch_token, 'SENT', 'lo1');
   insert into public.messages(conversation_id, sender_type, content_type, content_text, message_id)
-  values (conv, 'customer', 'text', 'Confirm', 'l2') returning id into msg;
+  values (conv, 'customer', 'text', 'Confirm cancellation', 'l2') returning id into msg;
   insert into app_private.inbound_processing_events(message_id, conversation_id, account_id, received_at)
   values (msg, conv, acc, clock_timestamp());
   update app_private.conversation_pending set next_run_at = now() - interval '1 second' where conversation_id = conv;

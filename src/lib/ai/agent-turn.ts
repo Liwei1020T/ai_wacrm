@@ -6,11 +6,12 @@ import { DEFAULT_TEMPLATES, renderTemplate, templateError } from './confirmation
 export type Language = 'en' | 'zh' | 'ms'
 export interface AgentContext {
   accountId: string
+  familyHistory?: import('./reception.ts').Evidence[] | null
   today: string
   phone: string | null
   memory: { language: Language | null; interest: string | null } | null
-  students: { id: string; name: string; age: number; enrolled: boolean }[]
-  bookings: { id: string; revision: number; status: string; student: string; sessionId: string; startAt: string; class: string; venue: string }[]
+  students: { id: string; name: string; age: number; enrolled: boolean; preferredArea?: string | null; preferredTime?: string | null; preferenceUpdated?: string | null }[]
+  bookings: { id: string; revision: number; status: string; student: string; endAt?: string; sessionId: string; startAt: string; class: string; venue: string }[]
   draft: { action: string; status: string; fields: Record<string, unknown> } | null
   sessions: { id: string; startAt: string; endAt: string; class: string; minAge: number | null; maxAge: number | null; venue: string; area: string; address?: string | null; maps?: string | null
     coach?: { name: string; phone: string | null } | null }[]
@@ -22,20 +23,26 @@ export interface Turn {
   reply: string
   language: Language
   interest: string | null
+  offers?: Offer[]
+  quoted?: { class: string; venue: string }
   handoff?: string
+  staffBrief?: string
   draft?: { action: 'CREATE' | 'RESCHEDULE' | 'CANCEL'; ready: boolean; fields: Record<string, unknown>; successText: string }
 }
 
 const INTENTS = ['ENQUIRY', 'TRIAL', 'RESCHEDULE', 'CANCEL', 'EXISTING_STUDENT', 'HANDOFF', 'UNKNOWN']
 const ACTION_KEYS: Record<string, string[]> = {
   NONE: [],
-  REQUEST_HANDOFF: ['reason'],
+  STATUS: [],
+  OPTIONS: ['sessions', 'fees', 'extra'],
+  QUOTE: ['class', 'venue', 'extra'],
+  REQUEST_HANDOFF: ['reason', 'brief'],
   PROPOSE_BOOKING: ['studentName', 'studentAge', 'parentName', 'contactPhone', 'sessionId', 'studentId', 'level', 'notes'],
   PROPOSE_RESCHEDULE: ['bookingId', 'sessionId'],
   PROPOSE_CANCELLATION: ['bookingId'],
 }
 // The model may never announce a result; only a committed transaction does.
-const CLAIMS_SUCCESS = /(booking|trial|class) (is|has been) (now )?(confirmed|booked|cancell?ed|rescheduled)|successfully (booked|cancell?ed|rescheduled)|预约(已)?成功|已(经)?(为您|帮您)?(预约|取消|改期)(成功|好)|tempahan (anda )?(telah )?(berjaya|disahkan|dibatalkan)/i
+const CLAIMS_SUCCESS = /已.{0,8}(留位|登记|排好)|预订成功|搞定了|reserved for you|dah book|\b(booked|reserved|cancelled|canceled|rescheduled|all set|confirmed)\b|已.{0,10}(安排|订|約|预订|改期|取消|报名|预约)|订好了|安排好了|预约好了|(?:sudah|telah|dah) (?:di)?(?:tempah|tukar|batal|sah)|(booking|trial|class) (is|has been) (now )?(confirmed|booked|cancell?ed|rescheduled)|successfully (booked|cancell?ed|rescheduled)|预约(已)?成功|已(经)?(为您|帮您)?(预约|取消|改期)(成功|好)|tempahan (anda )?(telah )?(berjaya|disahkan|dibatalkan)/i
 
 // A line that could be read as "it is done" may not sit above a summary that still needs a yes, and one
 // asking for the yes would repeat the summary's own last line.
@@ -53,15 +60,19 @@ const CYCLE_WORDS: Record<'zh' | 'ms', [RegExp, string][]> = {
 const cycleName = (language: Language, cycle: string) =>
   language === 'en' ? cycle : CYCLE_WORDS[language].reduce((text, [pattern, word]) => text.replace(pattern, word), cycle)
 
+function plansFor(context: AgentContext, cls: string, venue: string) {
+  // Venue-specific plans win over the class-wide ones.
+  const own = context.pricing.filter(p => p.class === cls && p.venue === venue)
+  return own.length ? own : context.pricing.filter(p => p.class === cls && !p.venue)
+}
+const money = (p: { amount: number; currency: string }) => `${p.currency === 'MYR' ? 'RM' : p.currency + ' '}${p.amount}`
+
 function bookedMessage(language: Language, fields: Record<string, unknown>, s: Session, context: AgentContext): string {
   const saved = context.confirmationTemplate?.[language]
   const template = saved && !templateError(saved) ? saved : DEFAULT_TEMPLATES[language]
   const locale = { en: 'en-GB', zh: 'zh-CN', ms: 'ms-MY' }[language]
   const tz = { timeZone: 'Asia/Kuala_Lumpur' }
-  // Venue-specific plans win over the class-wide ones.
-  const own = context.pricing.filter(p => p.class === s.class && p.venue === s.venue)
-  const plans = own.length ? own : context.pricing.filter(p => p.class === s.class && !p.venue)
-  const money = (p: { amount: number; currency: string }) => `${p.currency === 'MYR' ? 'RM' : p.currency + ' '}${p.amount}`
+  const plans = plansFor(context, s.class, s.venue)
   const reg = plans.find(p => p.cycle.startsWith('registration'))
   const str = (v: unknown) => (v === undefined || v === null ? '' : String(v))
   return renderTemplate(template, {
@@ -131,8 +142,50 @@ function text(value: unknown, max: number): string | undefined {
 // Six Han characters keeps a Chinese name inside an English message from tripping it.
 export function checkReplyLanguage(customerText: string, turn: Turn): Turn {
   const han = (value: string) => (value.match(/\p{Script=Han}/gu) ?? []).length
-  if (turn.reply && han(customerText) >= 6 && han(turn.reply) === 0) throw new Error('Reply language mismatch')
+  if (turn.reply && (han(customerText) >= 6 || (han(customerText) >= 2 && !/[a-z]/i.test(customerText))) && han(turn.reply) === 0) throw new Error('Reply language mismatch')
   return turn
+}
+
+function checkedReply(reply: string) {
+  const assertion = reply.normalize('NFKC')
+    .replace(/\bnot (?:yet )?(confirmed|booked|reserved|cancelled|canceled|rescheduled)\b/gi, '')
+    .replace(/(?:还没有|尚未|没有|还没)预约成功/g, '')
+  if (CLAIMS_SUCCESS.test(assertion) || /已.{0,10}(留好|订好|保留|安排)|名额.{0,8}留好/.test(assertion)
+    || /(?:RM|MYR|\$)\s*\d|\d\s*(?:令吉|马币|ringgit|MYR|RM)|(?:fees?|price|costs?|yuran|harga|收费|学费|费用|价格|每月|一堂课)\s*(?:is|are|为|是|:)?\s*\d/i.test(assertion))
+    throw new Error('Invalid reply text')
+  return reply
+}
+
+export type Offer = Pick<Session, 'id' | 'class' | 'venue' | 'startAt' | 'endAt'>
+
+export function optionNumber(message: string) {
+  const match = /^(?:第|option\s*|no\.?\s*|yang\s+)?([123一二三]|first|second|third|pertama|kedua|ketiga)(?:个|個|场| one)?[.!。！]?$/i.exec(message.trim())
+  if (!match) return 0
+  const word = match[1].toLowerCase()
+  return ['1','一','first','pertama'].includes(word) ? 1 : ['2','二','second','kedua'].includes(word) ? 2 : 3
+}
+
+export function selectedOffer(number: number, offers: Offer[], context: AgentContext): Turn {
+  const choice = offers[number - 1]
+  const language = context.memory?.language ?? 'en'
+  const valid = choice && context.sessions.find(s => s.id === choice.id && s.startAt === choice.startAt &&
+    s.endAt === choice.endAt && s.venue === choice.venue && s.class === choice.class && Date.parse(s.startAt) > Date.now())
+  if (!valid || (context.draft && context.draft.action !== 'CREATE')) {
+    return { language, interest: null, reply: {
+      en: 'Please choose again. Which venue and time would you like?',
+      zh: '请重新选择，您想在哪个场馆、什么时间上课？',
+      ms: 'Sila pilih semula. Tempat dan masa yang mana?'
+    }[language] }
+  }
+  const fields = context.draft?.fields ?? {}
+  const missing = [
+    !fields.studentName && { en: 'student name', zh: '学生姓名', ms: 'nama pelajar' }[language],
+    !fields.studentAge && { en: 'age', zh: '年龄', ms: 'umur' }[language],
+    !fields.parentName && Number(fields.studentAge ?? 18) < 18 && { en: 'parent name', zh: '家长姓名', ms: 'nama ibu bapa' }[language],
+    !fields.contactPhone && !context.phone && { en: 'phone number', zh: '联系电话', ms: 'nombor telefon' }[language],
+  ].filter(Boolean).join(language === 'zh' ? '、' : ', ')
+  const reply = missing ? { en: 'Please share the ', zh: '麻烦提供', ms: 'Sila berikan ' }[language] + missing : 'OK'
+  return planTurn({ intent: 'TRIAL', language, reply, action: { type: 'PROPOSE_BOOKING', sessionId: valid.id } }, context)
 }
 
 export function planTurn(raw: unknown, context: AgentContext): Turn {
@@ -154,12 +207,57 @@ export function planTurn(raw: unknown, context: AgentContext): Turn {
   const t = TEXT[language]
 
   if (type === 'REQUEST_HANDOFF' || output.intent === 'HANDOFF' || output.intent === 'EXISTING_STUDENT') {
-    const handoff = output.intent === 'EXISTING_STUDENT' ? 'EXISTING_STUDENT' : 'AGENT_REQUEST'
-    return { ...base, reply: '', handoff }
+    const reason = String(action.reason ?? '').toUpperCase()
+    const handoff = output.intent === 'EXISTING_STUDENT' ? 'EXISTING_STUDENT'
+      : ['COMPLAINT', 'REFUND', 'DISCOUNT', 'HUMAN_REQUEST', 'MISSING_INFO'].includes(reason) ? reason : 'AGENT_REQUEST'
+    const staffBrief = typeof action.brief === 'string' ? action.brief.trim().slice(0, 500) : ''
+    return { ...base, reply: '', handoff, ...(staffBrief && { staffBrief }) }
+  }
+  // A change request with no booking must not start a new trial or repeat a model claim.
+  const missingTrial = (output.intent === 'CANCEL' || output.intent === 'RESCHEDULE')
+    && !context.bookings.some(b => b.status === 'CONFIRMED')
+  if (type === 'STATUS' || missingTrial) {
+    const rows = context.bookings.filter(b => b.status === 'CONFIRMED' && Date.parse(b.startAt) > Date.now())
+    const title = rows.length ? { zh: '已确认的试课', en: 'Confirmed trials', ms: 'Kelas yang disahkan' }
+      : { zh: '这个号码目前没有已确认的未来试课。', en: 'No upcoming trial is confirmed for this number.', ms: 'Tiada kelas akan datang yang disahkan untuk nombor ini.' }
+    return { ...base, reply: [title[language], ...rows.map(b => [b.student, b.class, b.venue, formatWhen(b.startAt, language)].join(' · '))].join('\n') }
+  }
+  const extra = () => action.extra ? checkedReply(text(action.extra, 350) ?? '') : ''
+  if (type === 'OPTIONS') {
+    if (!Array.isArray(action.sessions) || !action.sessions.length || action.sessions.length > 3 ||
+        (action.fees !== undefined && typeof action.fees !== 'boolean')) throw new Error('Invalid options')
+    const offers: Offer[] = []
+    const lines = action.sessions.map((ref, i) => {
+      const s = typeof ref === 'string' && /^s[1-9]\d*$/.test(ref) && context.sessions[Number(ref.slice(1)) - 1]
+      if (!s || offers.some(x => x.id === s.id) || Date.parse(s.startAt) <= Date.now()) throw new Error('Invalid session option')
+      const { id, startAt, endAt, venue, class: cls } = s
+      offers.push({ id, startAt, endAt, venue, class: cls })
+      return (i + 1) + '. ' + formatWhen(startAt, language) + ' – ' + ampm(endAt) + ' · ' + venue + ' · ' + cls
+    })
+    if (action.fees) {
+      const seen = new Set<string>()
+      for (const s of offers) {
+        const plans = plansFor(context, s.class, s.venue)
+        if (!plans.length) return { ...base, reply: '', handoff: 'MISSING_INFO' }
+        seen.add([s.venue, s.class, ...plans.map(p => money(p) + ' / ' + cycleName(language, p.cycle))].join(' · '))
+      }
+      lines.push(...seen)
+    }
+    lines.push(extra(), { en: 'Which option would you like?', zh: '您想选第几个？', ms: 'Pilihan nombor berapa?' }[language])
+    return { ...base, offers, reply: lines.filter(Boolean).join('\n') }
+  }
+  if (type === 'QUOTE') {
+    const cls = text(action.class, 120)
+    const venue = text(action.venue, 200)
+    if (!cls || !venue || !context.sessions.some(s => s.class === cls && s.venue === venue)) throw new Error('Unknown class or venue')
+    const rows = plansFor(context, cls, venue)
+    if (!rows.length) return { ...base, reply: '', handoff: 'MISSING_INFO' }
+    const heading = { zh: '收费', en: 'Fees', ms: 'Yuran' }[language]
+    return { ...base, quoted: { class: cls, venue }, reply: [heading + ' · ' + cls + ' · ' + venue, ...rows.map(p => money(p) + ' / ' + cycleName(language, p.cycle)), extra()].filter(Boolean).join('\n') }
   }
   if (!reply || Array.from(reply).length > 4096) throw new Error('Invalid reply text')
   // Only text that reaches the customer may not claim success; full proposals send the server's summary.
-  const own = () => { if (CLAIMS_SUCCESS.test(reply)) throw new Error('Invalid reply text'); return reply }
+  const own = () => checkedReply(reply)
   if (type === 'NONE') return { ...base, reply: own() }
   // The model's own friendly line may open a summary; every fact in the summary is rendered here.
   const lead = reply.length <= 120 && !/[\d\n?？]/.test(reply) && !SOUNDS_DONE.test(reply) && !CLAIMS_SUCCESS.test(reply) ? [reply, ''] : []
@@ -172,13 +270,20 @@ export function planTurn(raw: unknown, context: AgentContext): Turn {
   const session = context.sessions.find(s => s.id === action.sessionId)
   const line = (label: string, value: unknown) => `${label}: ${value}`
   const sessionLines = (s: AgentContext['sessions'][number]) =>
-    [line(t.cls, s.class), line(t.venue, s.venue), line(t.when, formatWhen(s.startAt, language))]
+    [line(t.cls, s.class), line(t.venue, s.venue), line(t.when, formatWhen(s.startAt, language) + ' – ' + ampm(s.endAt))]
 
   if (type === 'PROPOSE_BOOKING') {
-    const previous = context.draft?.action === 'CREATE' ? context.draft.fields : {}
+    const prior = context.draft?.action === 'CREATE' ? context.draft.fields : {}
     const student = action.studentId ? context.students.find(s => s.id === action.studentId) : undefined
     if (action.studentId && !student) throw new Error('Unknown student')
     if (student?.enrolled) return { ...base, reply: '', handoff: 'EXISTING_STUDENT' }
+    const proposedName = text(action.studentName, 80)
+    const same = (a: unknown, b: unknown) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase()
+    if (student && ((proposedName && !same(proposedName, student.name)) ||
+      (action.studentAge != null && action.studentAge !== student.age))) return { ...base, reply: '', handoff: 'STUDENT_CHANGED' }
+    const changed = (student && !prior.studentName && !prior.studentId) || (student && prior.studentId && student.id !== prior.studentId) ||
+      (prior.studentName && (proposedName || student) && !same(proposedName ?? student?.name, prior.studentName))
+    const previous = changed ? {} : prior
     const age = action.studentAge ?? student?.age ?? previous.studentAge
     if (age !== undefined && !(Number.isInteger(age) && (age as number) >= 2 && (age as number) <= 99)) {
       throw new Error('Invalid age')
@@ -188,12 +293,12 @@ export function planTurn(raw: unknown, context: AgentContext): Turn {
       const p = value?.toString().replace(/[\s-]/g, '')
       return p && /^\+?[0-9]{8,15}$/.test(p) ? p : undefined
     }
-    const phone = valid(text(action.contactPhone, 20)) ?? valid(previous.contactPhone) ?? valid(context.phone)
+    const phone = valid(text(action.contactPhone, 20)) ?? valid(prior.contactPhone) ?? valid(context.phone)
     const fields = {
-      studentId: student?.id,
-      studentName: text(action.studentName, 80) ?? student?.name ?? previous.studentName,
+      studentId: student?.id ?? previous.studentId,
+      studentName: student?.name ?? proposedName ?? previous.studentName,
       studentAge: age,
-      parentName: text(action.parentName, 80) ?? previous.parentName,
+      parentName: text(action.parentName, 80) ?? prior.parentName,
       contactPhone: phone,
       sessionId: session?.id ?? (action.sessionId ? undefined : previous.sessionId),
       level: text(action.level, 80) ?? previous.level,
@@ -221,19 +326,29 @@ export function planTurn(raw: unknown, context: AgentContext): Turn {
   if (!booking) throw new Error('Unknown booking')
   if (Date.parse(booking.startAt) <= Date.now()) return { ...base, reply: '', handoff: 'CLASS_STARTED' }
   const current = [line(t.student, booking.student), line(t.cls, booking.class), line(t.venue, booking.venue),
-    line(t.when, formatWhen(booking.startAt, language))]
+    line(t.when, formatWhen(booking.startAt, language) + (booking.endAt ? " – " + ampm(booking.endAt) : ""))]
+  const change = {
+    en: ['Reply CONFIRM CANCELLATION to cancel.', 'Reply CONFIRM RESCHEDULE to change the booking.', 'From', 'To'],
+    zh: ['如需取消，请回复「确认取消」。', '如需改期，请回复「确认改期」。', '原场次', '新场次'],
+    ms: ['Balas SAHKAN PEMBATALAN untuk membatalkan.', 'Balas SAHKAN PERUBAHAN JADUAL untuk menukar jadual.', 'Asal', 'Baharu'],
+  }[language]
   if (type === 'PROPOSE_CANCELLATION') {
     return {
       ...base,
-      reply: [...lead, t.cancel, ...current, '', t.confirm].join('\n'),
+      reply: [...lead, t.cancel, ...current, '', change[0]].join('\n'),
       draft: { action: 'CANCEL', ready: true, fields: { bookingId: booking.id, revision: booking.revision }, successText: t.cancelled },
     }
+  }
+  const student = context.students.filter(s => s.name === booking.student)
+  if (session && (student.length > 1 || (student.length === 1 &&
+    (student[0].age < (session.minAge ?? 0) || student[0].age > (session.maxAge ?? 99))))) {
+    return { ...base, reply: '', handoff: 'STUDENT_CHANGED' }
   }
   if (!session || session.id === booking.sessionId) return { ...base, reply: own() }
   const details = [line(t.student, booking.student), ...sessionLines(session)]
   return {
     ...base,
-    reply: [...lead, t.move, ...details, '', t.confirm].join('\n'),
+    reply: [...lead, t.move, change[2], ...current, '', change[3], ...sessionLines(session), '', change[1]].join('\n'),
     draft: { action: 'RESCHEDULE', ready: true, fields: { bookingId: booking.id, revision: booking.revision, sessionId: session.id },
       successText: [t.moved, ...details, ...(session.maps ? [session.maps] : []), ...(session.coach ? [line(t.coach, session.coach.phone ? `${session.coach.name} (${session.coach.phone})` : session.coach.name)] : [])].join('\n') },
   }

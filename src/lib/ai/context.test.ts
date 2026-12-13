@@ -64,3 +64,20 @@ describe('buildConversationContext', () => {
     ])
   })
 })
+
+it('uses forty recent messages by default and honours a configured history size', async () => {
+  const original = process.env.AI_CONTEXT_MESSAGE_LIMIT
+  const limits: number[] = []
+  const db = fakeDb([])
+  Object.assign(db, { limit: async (n: number) => { limits.push(n); return { data: [], error: null } } })
+  try {
+    delete process.env.AI_CONTEXT_MESSAGE_LIMIT
+    await buildConversationContext(db, 'test')
+    process.env.AI_CONTEXT_MESSAGE_LIMIT = '56'
+    await buildConversationContext(db, 'test')
+    expect(limits).toEqual([40, 56])
+  } finally {
+    if (original === undefined) delete process.env.AI_CONTEXT_MESSAGE_LIMIT
+    else process.env.AI_CONTEXT_MESSAGE_LIMIT = original
+  }
+})

@@ -13,19 +13,20 @@ import { KNOWLEDGE_CATEGORIES, KNOWLEDGE_LANGUAGES } from '@/lib/ai/knowledge-me
 import { WHOLE_KNOWLEDGE_CHARS } from '@/lib/ai/knowledge-search'
 import { isBlankTemplate } from '@/lib/academy/views'
 import { cn } from '@/lib/utils'
+import { handoffReasonText } from '@/lib/inbox/handoff-reason'
 import { ActionButton } from './action-button'
 import { api, FIELD_CLASS, malaysiaTime } from './api'
 import { Notice } from './notice'
 
 type Doc = { id: string; title: string; content: string; category: string; language: string | null; enabled: boolean; updated_at: string; index_state: string }
-type Test = { id: string; question: string; status: string; reply: string | null; handoff: string | null; sources: { title: string }[]; created_at: string }
+type Test = { simulate_booking: boolean; id: string; question: string; status: string; reply: string | null; handoff: string | null; sources: { title: string }[]; created_at: string }
 type Draft = { id: string | null; title: string; content: string; category: string; language: string; enabled: boolean }
 
 const CATEGORY: Record<string, string> = { FAQ: 'FAQ', POLICY: 'Policy', CLASS: 'Class info', GENERAL: 'General' }
 const INDEX_LABEL: Record<string, string> = { PENDING: 'Index pending', KEYWORD_ONLY: 'Keywords only', FAILED: 'Index failed' }
 const LANGUAGE: Record<string, string> = { en: 'English', zh: '中文', ms: 'Bahasa Melayu' }
 const LIVE_TABLES = ['ai_knowledge_documents', 'ai_test_questions'] as const
-const EMPTY: Draft = { id: null, title: '', content: '', category: 'FAQ', language: '', enabled: true }
+const EMPTY: Draft = { id: null, title: '', content: '', category: 'FAQ', language: '', enabled: false }
 
 export function KnowledgeBasePanel() {
   const canEdit = useCan('edit-settings')
@@ -34,6 +35,10 @@ export function KnowledgeBasePanel() {
   const [failed, setFailed] = useState(false)
   const [filter, setFilter] = useState('')
   const [category, setCategory] = useState('')
+  const [compare, setCompare] = useState<Test[]>([])
+  const [previous, setPrevious] = useState<Test | null>(null)
+  const [simulate, setSimulate] = useState(false)
+  const [asking, setAsking] = useState(false)
   const [question, setQuestion] = useState('')
   const [editing, setEditing] = useState<Draft | null>(null)
   const [busy, setBusy] = useState(false)
@@ -100,27 +105,46 @@ export function KnowledgeBasePanel() {
       {canEdit && <p className="text-sm text-muted-foreground">Bringing pages over from Notion? <Link href="/academy?tab=knowledge" className="underline">Open Notion import</Link>.</p>}
       <div className="space-y-3 rounded-lg border border-border p-4">
         <div>
-          <h2 className="text-sm font-medium">Try a question</h2>
+          <h2 className="text-sm font-medium">Test a conversation</h2>
           <p className="text-sm text-muted-foreground">
-            Ask what a parent might ask. The real AI answers with today&apos;s classes, prices and the enabled documents below. Nothing is sent to WhatsApp.
+            Ask what a parent might ask. The real AI answers with today&apos;s classes, prices and the enabled documents below. Use example details only. Up to five previous exchanges are included. No WhatsApp sends or bookings.
           </p>
         </div>
+        {canEdit && !previous && <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={simulate} onChange={e => setSimulate(e.target.checked)} />
+          Simulate an existing booking for Test Student in the first available session
+        </label>}
+        {previous && <div className="rounded-md bg-muted p-2 text-sm">Continuing · {previous.question}
+          <Button variant="ghost" size="sm" onClick={() => setPrevious(null)}>Start over</Button></div>}
         {canEdit && (
           <form className="flex gap-2" onSubmit={async e => {
             e.preventDefault()
-            if (await api('/api/ai/knowledge/test', 'POST', { question })) { setQuestion(''); await load() }
+            if (asking) return
+            setAsking(true)
+            if (await api('/api/ai/knowledge/test', 'POST', { question, simulate, previousId: previous?.id })) {
+              setQuestion(''); setPrevious(null); await load()
+            }
+            setAsking(false)
           }}>
             <input aria-label="Test question" placeholder="e.g. 试课要带什么？" maxLength={500} required value={question}
               onChange={e => setQuestion(e.target.value)} className={FIELD_CLASS} />
-            <Button type="submit" disabled={!question.trim()}>Ask</Button>
+            <Button type="submit" disabled={asking || !question.trim()}>Ask</Button>
           </form>
         )}
+        {compare.length > 0 && <div className="space-y-2">
+          <div className="flex items-center justify-between"><h3>Compare answers</h3>
+            <Button size="sm" variant="ghost" onClick={() => setCompare([])}>Clear comparison</Button></div>
+          <div className="grid gap-2 sm:grid-cols-2">{compare.map(test => <div key={test.id} className="rounded-lg border p-3 text-sm">
+            <p className="text-xs text-muted-foreground">{malaysiaTime(test.created_at)}</p>
+            <strong>{test.question}</strong><p className="whitespace-pre-wrap break-words">{test.reply || handoffReasonText(test.handoff ?? '')}</p>
+          </div>)}</div>
+        </div>}
         {tests.length > 0 && (
           <ul className="space-y-2">
             {tests.map((t, index) => (
               <li key={t.id} className="rounded-md bg-muted/50 p-3 text-sm">
                 <details open={index === 0}>
-                <summary className="cursor-pointer font-medium">{t.question}</summary>
+                <summary className="cursor-pointer font-medium">{t.simulate_booking && "Trial simulation · "}{t.question}</summary>
                 <div className="max-w-prose">
                 {t.status === 'PENDING' || t.status === 'PROCESSING'
                   ? <p role="status" className="text-muted-foreground motion-safe:animate-pulse">AI is answering…</p>
@@ -129,12 +153,20 @@ export function KnowledgeBasePanel() {
                     : (
                       <>
                         {t.reply && <p className="mt-1 whitespace-pre-wrap">{t.reply}</p>}
-                        {t.handoff && <p className="mt-1 text-amber-600 dark:text-amber-400">Would hand this chat to staff ({t.handoff}).</p>}
+                        {t.handoff && <p className="mt-1 text-amber-600 dark:text-amber-400">Would hand this chat to staff ({handoffReasonText(t.handoff)}).</p>}
                       </>
                     )}
+                {t.status === 'DONE' && <Button size="sm" variant="ghost"
+                  onClick={() => setCompare(prev => [...prev.filter(x => x.id !== t.id), t].slice(-2))}>Compare</Button>}
+                {canEdit && t.handoff === 'MISSING_INFO' && <Button size="sm" variant="outline"
+                  onClick={() => setEditing({ ...EMPTY, title: t.question.slice(0, 200) })}>Draft missing FAQ</Button>}
+                {canEdit && t.reply && <Button size="sm" variant="outline" onClick={() => {
+                  setPrevious(t)
+                  document.querySelector<HTMLInputElement>('[aria-label="Test question"]')?.focus()
+                }}>Ask a follow-up</Button>}
                 {t.status === 'DONE' && (
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {t.sources.length ? `Used: ${[...new Set(t.sources.map(s => s.title))].join(' · ')}` : 'No knowledge document matched.'}
+                    {t.sources.length ? `Provided to AI: ${[...new Set(t.sources.map(s => s.title))].join(' · ')}` : 'No knowledge document matched.'}
                   </p>
                 )}
                 </div>
@@ -260,9 +292,14 @@ export function KnowledgeBasePanel() {
                 <input type="checkbox" checked={editing.enabled} onChange={e => setEditing({ ...editing, enabled: e.target.checked })} />
                 AI uses this document
               </label>
+              <details className="rounded-lg border p-3">
+                <summary className="cursor-pointer">Preview document before publishing</summary>
+                <h3 className="mt-2 font-medium">{editing.title}</h3>
+                <p className="whitespace-pre-wrap break-words">{editing.content}</p>
+              </details>
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={() => setEditing(null)}>Cancel</Button>
-                <Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button>
+                <Button type="submit" disabled={busy}>{busy ? 'Saving…' : editing.enabled ? 'Save and enable for AI' : 'Save as draft'}</Button>
               </DialogFooter>
             </form>
           )}

@@ -24,7 +24,7 @@ begin
     perform public.finish_ai_dispatch_work(n.id, n.dispatch_token, 'SENT', tag || '-out-' || n.id);
   end loop;
   insert into public.messages(conversation_id, sender_type, content_type, content_text, message_id)
-  values (conv, 'customer', 'text', 'Confirm', tag || '-yes') returning id into msg;
+  values (conv, 'customer', 'text', case when turn #>> '{draft,action}' = 'CANCEL' then '确认取消' else 'Confirm' end, tag || '-yes') returning id into msg;
   insert into app_private.inbound_processing_events(message_id, conversation_id, account_id, received_at)
   values (msg, conv, acc, clock_timestamp());
   update app_private.conversation_pending set next_run_at = now() - interval '1 second' where conversation_id = conv;

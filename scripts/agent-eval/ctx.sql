@@ -8,8 +8,8 @@ select jsonb_build_object(
    join public.venues v on v.id = cs.venue_id and v.active
    join public.areas a on a.id = v.area_id and a.active
    where cs.account_id = :'acct' and cs.status = 'SCHEDULED' and cs.trial_available
-     and cs.start_at > now() and cs.start_at < now() + interval '21 days'
-   order by cs.start_at limit 150) rows), '[]'),
+     and cs.start_at > now() and cs.start_at < now() + interval '60 days'
+   order by cs.start_at limit 1800) rows), '[]'),
  'pricing', coalesce((select jsonb_agg(jsonb_build_object('class', k.name, 'venue', v.name, 'amount', p.amount,
      'currency', p.currency, 'cycle', p.billing_cycle))
    from public.pricing_plans p join public.class_types k on k.id = p.class_type_id

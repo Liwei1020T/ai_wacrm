@@ -16,6 +16,8 @@ const tablesWithoutDomainData = new Set([
   "pending_message_statuses",
   // Admin test questions to the AI (migration 099) are disposable.
   "ai_test_questions",
+  // Migration 128 contains disposable timings only. Conversations remain independently protected.
+  "agent_attempts",
   // A stored search key (migration 100) is a setting, not business data.
   "account_embeddings_keys",
 ]);

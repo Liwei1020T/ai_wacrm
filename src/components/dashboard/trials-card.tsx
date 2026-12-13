@@ -34,7 +34,7 @@ export function TrialsCard({ stats }: { stats: TrialStats | null }) {
         ) : (
           <>
             {stats.needCoach > 0 && (
-              <Link href="/trials" className="flex items-center gap-2 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
+              <Link href="/trials?tasks=coach" className="flex items-center gap-2 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
                 <AlertTriangle className="size-4 shrink-0" aria-hidden />
                 {t('needCoach', { count: stats.needCoach })}
               </Link>
@@ -47,10 +47,10 @@ export function TrialsCard({ stats }: { stats: TrialStats | null }) {
                   <li key={trial.id} className="grid grid-cols-[8.5rem_minmax(0,1fr)] gap-3 py-2">
                     <span className="tabular-nums text-muted-foreground">{when.format(new Date(trial.startAt))}</span>
                     <span className="min-w-0">
-                      <span className="block truncate text-foreground">
+                      <Link href={`/trials?booking=${trial.id}#bookings`} className="block truncate text-foreground underline">
                         {trial.student}
                         {trial.age != null && <span className="text-muted-foreground"> · {trial.age}</span>}
-                      </span>
+                      </Link>
                       <span className="block truncate text-xs text-muted-foreground">
                         {[trial.className, trial.venue].filter(Boolean).join(' · ')}
                       </span>

@@ -14,17 +14,16 @@ const context = { accountId: 'acc', today: '2026-12-09', phone: null, memory: nu
 const answers: Record<string, unknown> = {}
 const rpc = vi.fn((name: string, _args?: unknown) => {
   const answer = answers[name] as { data?: unknown; error?: unknown }
-  return name === 'claim_conversation_work' ? { maybeSingle: async () => answer } : Promise.resolve(answer)
+  return name === 'claim_agent_work' ? { maybeSingle: async () => answer } : Promise.resolve(answer)
 })
-const db = { rpc } as unknown as SupabaseClient
+const db = { rpc, from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }) }) }) } as unknown as SupabaseClient
 const output = { reply: ' Hi ', intent: 'ENQUIRY', language: 'en', action: { type: 'NONE' } }
 const called = () => rpc.mock.calls.map(([name]) => name)
 
 beforeEach(() => {
   rpc.mockClear()
   Object.assign(answers, {
-    claim_conversation_work: { data: lease },
-    try_confirm_draft: { data: 'NONE' },
+    claim_agent_work: { data: lease },
     get_agent_context: { data: context },
     match_ai_knowledge_fts: { data: [{ content: 'published fact' }] },
     apply_agent_turn: { data: true },
@@ -39,7 +38,7 @@ describe('conversation worker', () => {
     const generate = vi.fn(async () => output)
     await expect(processNextConversation(db, generate)).resolves.toBe('staged')
     const [input] = generate.mock.calls[0] as unknown as [{ business: Record<string, unknown> }]
-    expect(input.business.knowledge).toEqual(['published fact'])
+    expect(input.business.knowledge).toEqual([])
     expect(input.business).not.toHaveProperty('accountId')
     expect(rpc).toHaveBeenLastCalledWith('apply_agent_turn', {
       ...args, p_turn: { reply: 'Hi', language: 'en', interest: null },
@@ -64,13 +63,14 @@ describe('conversation worker', () => {
   })
 
   it('does not show typing for a confirmation the database decides', async () => {
-    answers.try_confirm_draft = { data: 'COMMITTED' }
+    answers.claim_agent_work = { data: { ...lease, confirmation: 'COMMITTED' } }
     const showTyping = vi.fn()
     await expect(processNextConversation(db, vi.fn(), undefined, undefined, showTyping)).resolves.toBe('committed')
     expect(showTyping).not.toHaveBeenCalled()
   })
 
   it('shows the model the coach name but not the phone', async () => {
+    vi.mocked(buildConversationContext).mockResolvedValue([{ role: 'user', content: 'What time?' }])
     answers.get_agent_context = { data: { ...context, sessions: [{ id: 's1', startAt: '2099-01-03T01:00:00Z', endAt: '2099-01-03T03:00:00Z', coach: { name: 'Coach Mei', phone: '+60100000003' } }] } }
     const generate = vi.fn(async () => output)
     await processNextConversation(db, generate)
@@ -100,14 +100,14 @@ describe('conversation worker', () => {
   })
 
   it('commits a confirmation without calling the model', async () => {
-    answers.try_confirm_draft = { data: 'COMMITTED' }
+    answers.claim_agent_work = { data: { ...lease, confirmation: 'COMMITTED' } }
     const generate = vi.fn()
     await expect(processNextConversation(db, generate)).resolves.toBe('committed')
     expect(generate).not.toHaveBeenCalled()
   })
 
   it('stops after a refused confirmation without calling the model', async () => {
-    answers.try_confirm_draft = { data: 'REJECTED:SESSION_UNAVAILABLE' }
+    answers.claim_agent_work = { data: { ...lease, confirmation: 'REJECTED:SESSION_UNAVAILABLE' } }
     const generate = vi.fn()
     await expect(processNextConversation(db, generate)).resolves.toBe('rejected')
     expect(generate).not.toHaveBeenCalled()
@@ -152,4 +152,22 @@ it('sends each price list once, with the venues that charge it', () => {
     { venues: ['Hall A', 'Hall B'], prices: one(40) }, { venues: ['Hall C'], prices: one(60) }, { venues: null, prices: one(40) },
   ]))
   expect(seen.pricing).toHaveLength(3)
+})
+
+it('handles an ordinal selection after a price answer without a second model call', async () => {
+  const slot = { id: 'slot', startAt: '2099-01-03T01:00:00Z', endAt: '2099-01-03T03:00:00Z', class: 'Basic', venue: 'Test' }
+  answers.get_agent_context = { data: { ...context, sessions: [slot], memory: { language: 'zh' } } }
+  answers.agent_offers = { data: [{ ...slot, id: 'other' }, slot] }
+  vi.mocked(buildConversationContext).mockResolvedValue([
+    { role: 'assistant', content: '1. ... 2. ...' }, { role: 'user', content: '费用呢？' },
+    { role: 'assistant', content: '收费' }, { role: 'user', content: '第二个' },
+  ])
+  const generate = vi.fn()
+  await expect(processNextConversation(db, generate)).resolves.toBe('staged')
+  expect(generate).not.toHaveBeenCalled()
+  expect(rpc).toHaveBeenLastCalledWith('apply_agent_turn', expect.objectContaining({
+    p_turn: expect.objectContaining({ draft: expect.objectContaining({
+      ready: false, fields: expect.objectContaining({ sessionId: 'slot' }),
+    }) }),
+  }))
 })

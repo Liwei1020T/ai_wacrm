@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, type ReactElement } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -12,6 +12,7 @@ import { useTabTitle } from "@/hooks/use-tab-title";
 import { getPageTitleKey } from "@/components/layout/header";
 import { useUnreadNotifications } from "@/hooks/use-unread-notifications";
 import {
+  Bot,
   Bell,
   CalendarCheck,
   GraduationCap,
@@ -63,6 +64,7 @@ const navItems: NavItem[] = [
   { href: "/notifications", labelKey: "notifications", icon: Bell },
   { href: "/contacts", labelKey: "contacts", icon: Users },
   { href: "/trials", labelKey: "trials", icon: CalendarCheck },
+  { href: "/academy?tab=knowledge_base", labelKey: "aiAssistant", icon: Bot },
   { href: "/academy", labelKey: "academy", icon: GraduationCap },
 ];
 
@@ -95,6 +97,8 @@ import { useTranslations } from "next-intl";
 export function Sidebar({ open = false, onClose, collapsed = false, onToggleCollapsed }: SidebarProps) {
   const t = useTranslations("Sidebar");
   const pathname = usePathname();
+  const tab = useSearchParams().get("tab");
+  const aiSelected = pathname === "/academy" && (tab === "settings" || tab === "knowledge_base" || tab === "knowledge");
   const { profile, profileLoading, account, accountRole, signOut } = useAuth();
   const totalUnread = useTotalUnread();
   const tPage = useTranslations("Header");
@@ -206,7 +210,8 @@ export function Sidebar({ open = false, onClose, collapsed = false, onToggleColl
         <nav className={cn("flex-1 overflow-y-auto px-3 py-4", collapsed && "lg:px-2")}>
           <ul className="flex flex-col gap-1">
             {navItems.map((item) => {
-              const isActive =
+              if (item.labelKey === "aiAssistant" && accountRole !== "owner" && accountRole !== "admin") return null;
+              const isActive = aiSelected ? item.labelKey === "aiAssistant" :
                 pathname === item.href ||
                 (item.href !== "/dashboard" && pathname.startsWith(item.href));
 
@@ -222,7 +227,7 @@ export function Sidebar({ open = false, onClose, collapsed = false, onToggleColl
 
               return (
                 <li key={item.href}>
-                  <RailTip show={collapsed} label={t(item.labelKey as string)}>
+                  <RailTip show={collapsed} label={item.labelKey === "aiAssistant" ? "AI Assistant" : t(item.labelKey as string)}>
                   <Link
                     href={item.href}
                     aria-current={isActive ? "page" : undefined}
@@ -236,7 +241,7 @@ export function Sidebar({ open = false, onClose, collapsed = false, onToggleColl
                     )}
                   >
                     <item.icon className="h-4 w-4 shrink-0" aria-hidden />
-                    <span className={cn("flex-1 whitespace-nowrap", collapsed && "lg:sr-only")}>{t(item.labelKey as string)}</span>
+                    <span className={cn("flex-1 whitespace-nowrap", collapsed && "lg:sr-only")}>{item.labelKey === "aiAssistant" ? "AI Assistant" : t(item.labelKey as string)}</span>
                     {showUnreadDot && (
                       <span
                         aria-label={t("unreadConversations", { count: totalUnread })}

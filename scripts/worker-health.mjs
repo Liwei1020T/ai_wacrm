@@ -2,6 +2,7 @@ import { statSync } from 'node:fs'
 
 const maxAgeMs = {
   conversation: 120_000,
+  'inbox-drafts': 120_000,
   'test-questions': 120_000,
   sessions: 65 * 60_000,
   reminders: 10 * 60_000,

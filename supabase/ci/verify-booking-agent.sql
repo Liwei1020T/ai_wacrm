@@ -45,6 +45,11 @@ begin
   if jsonb_array_length(ctx->'sessions') < 2 or ctx->>'phone' <> '+60123456789' then
     raise exception 'Agent context is incomplete: %', ctx;
   end if;
+  if not public.agent_lease_valid(conv,job.lease_token,job.message_revision)
+    or public.agent_lease_valid(conv,job.lease_token,job.message_revision+1)
+    or public.agent_lease_valid(conv,gen_random_uuid(),job.message_revision) then
+    raise exception 'Lease watchdog incorrectly accepted or refused a worker';
+  end if;
   -- The model quotes these times to parents, so they must be Kuala Lumpur wall-clock times.
   if ctx->'sessions'->0->>'startAt' not like '%+08:00' then
     raise exception 'Session times are not in Kuala Lumpur time: %', ctx->'sessions'->0;
@@ -66,6 +71,38 @@ begin
     raise exception 'AI reply is missing from CRM history';
   end if;
 
+  if not exists(select from public.agent_attempts a where account_id=acc and conversation_id=conv
+     and purpose='dispatch' and a.result='SENT' and context_ms is not null and first_reply and review_flags is not null and total_ms>=59000 and worker_wait_ms is not null and transport_ms is not null) then
+    raise exception 'Dispatch timing missing';
+  end if;
+  set local role authenticated;
+  perform set_config('request.jwt.claims',json_build_object('sub',u,'role','authenticated')::text,true);
+  if public.reception_detail(conv)->'draft'->>'action' is distinct from 'CREATE'
+    or public.reception_conversion(acc)->>'booked' is distinct from '0' then raise exception 'Missing staff context'; end if;
+  insert into public.reply_reviews(account_id,attempt_id,category,correction)
+    select acc,a.id,'Correct','' from public.agent_attempts a where conversation_id=conv and purpose='dispatch';
+  if not found then raise exception 'No review saved'; end if;
+  if not exists(select from public.reception_trends(acc) where reviewed=1 and sent=1 and corrections=0)
+    then raise exception 'Daily review totals'; end if;
+  perform set_config('request.jwt.claims',json_build_object('sub',gen_random_uuid(),'role','authenticated')::text,true);
+  if exists(select from public.reception_trends(acc)) or public.reception_detail(conv) is not null or public.reception_conversion(acc) is not null
+    or exists(select from public.reply_reviews where account_id=acc) then raise exception 'Review scope'; end if;
+  reset role;
+  update app_private.ai_reply_outbox set offered_sessions='[{"id":"slot","class":"Basic","venue":"Hall"}]' where id=n.id;
+  if public.agent_offers(conv)#>>'{0,id}' is distinct from 'slot' then raise exception 'Offer not visible'; end if;
+  begin
+    insert into app_private.ai_reply_outbox(account_id,conversation_id,message_revision,ownership_version,
+      reply_text,status,sent_at,quoted_plan)
+    select acc,conv,9999,ownership_version,'fees','SENT',clock_timestamp(),'{"class":"Basic","venue":"Hall"}'
+      from app_private.ai_reply_outbox where id=n.id;
+    if public.agent_offers(conv)#>>'{0,id}' is distinct from 'slot' then raise exception 'Quote lost original choices'; end if;
+    update app_private.ai_reply_outbox set quoted_plan='{"class":"Other","venue":"Hall"}'
+      where conversation_id=conv and message_revision=9999;
+    if public.agent_offers(conv) is not null then raise exception 'Unrelated quote retained old choices'; end if;
+    raise exception using errcode='Z0001';
+  exception when sqlstate 'Z0001' then null;
+  end;
+  update app_private.ai_reply_outbox set offered_sessions=null where id=n.id;
   -- A confirmation carrying a change must not commit.
   insert into public.messages(conversation_id, sender_type, content_type, content_text, message_id)
   values (conv, 'customer', 'text', 'confirm but change the time', 'w2') returning id into pending_id;
@@ -91,14 +128,27 @@ begin
   insert into app_private.inbound_processing_events(message_id, conversation_id, account_id, received_at)
   values (pending_id, conv, acc, clock_timestamp());
   update app_private.conversation_pending set next_run_at = now() - interval '1 second' where conversation_id = conv;
-  select * into strict job from public.claim_conversation_work();
-  result := public.try_confirm_draft(conv, job.lease_token, job.message_revision);
+  update public.business_settings set daily_ai_turn_limit=1 where account_id=acc;
+  select count(*) into wa_id from app_private.ai_turn_log where account_id=acc;
+  select * into strict job from public.claim_agent_work();
+  result := job.confirmation;
+  if wa_id <> (select count(*) from app_private.ai_turn_log where account_id=acc) then
+    raise exception 'Confirmation consumed inference quota';
+  end if;
+  update public.business_settings set daily_ai_turn_limit=null where account_id=acc;
   if result <> 'COMMITTED' then raise exception 'Confirmation failed: %', result; end if;
   if public.try_confirm_draft(conv, job.lease_token, job.message_revision) <> 'NONE'
     or (select count(*) from public.trial_bookings where account_id = acc) <> 1 then
     raise exception 'Confirmation is not idempotent';
   end if;
   select * into strict booking from public.trial_bookings where account_id = acc;
+  update public.students set preferred_area='Penang', preferred_time='Saturday' where id=booking.student_id;
+  ctx := public.get_agent_context(conv);
+  if ctx #>> '{students,0,preferredTime}' is distinct from 'Saturday' or ctx #>> '{students,0,preferenceUpdated}' is null then
+    raise exception 'Student preference missing';
+  end if;
+  if not exists (select from app_private.ai_reply_outbox o where o.conversation_id = conv
+    and to_jsonb(o)::text like '%' || booking.reference || '%') then raise exception 'Missing booking reference'; end if;
   if (select count(*) from public.coach_notifications where booking_id = booking.id and event = 'TRIAL_CREATED') <> 1 then
     raise exception 'Coach notification missing';
   end if;
@@ -139,11 +189,25 @@ begin
   end if;
 
   -- Handoff queues one notice and stops AI; reopen follows the stored policy.
-  perform app_private.request_handoff(conv, 'CUSTOMER_REQUEST');
+  insert into public.messages(conversation_id,sender_type,content_type,content_text,message_id)
+    values(conv,'customer','text','妹妹9岁','family') returning id into pending_id;
+  insert into app_private.inbound_processing_events(message_id,conversation_id,account_id,received_at)
+    values(pending_id,conv,acc,now()-interval '1 minute');
+  select * into strict job from public.claim_conversation_work();
+  if not public.apply_agent_turn(conv,job.lease_token,job.message_revision,
+    '{"language":"zh","handoff":"CUSTOMER_REQUEST","staffBrief":"Staff only"}') then raise exception 'No handoff'; end if;
+  perform set_config('request.jwt.claims',json_build_object('sub',u,'role','authenticated')::text,true);
+  if public.reception_detail(conv)->>'brief' is distinct from 'Staff only'
+   or public.get_agent_context(conv)#>>'{familyHistory,-1,words}' is distinct from '妹妹9岁'
+   or public.get_agent_context(conv)::text like '%Staff only%' then raise exception 'Brief isolation'; end if;
   if app_private.request_handoff(conv, 'AGAIN') then raise exception 'Second handoff'; end if;
   if (select count(*) from app_private.ai_reply_outbox where conversation_id = conv and kind = 'HANDOFF_NOTICE') <> 1 then
     raise exception 'Handoff notice count is wrong';
   end if;
+  insert into public.messages(conversation_id,sender_type,content_type,content_text,message_id,created_at)
+    select conv,'customer','text','哥哥星期六','synthetic-'||i,clock_timestamp()+i*interval '1 second' from generate_series(1,25) i;
+  if not (public.get_agent_context(conv)->'familyHistory' @> '[{"words":"妹妹9岁"}]'::jsonb) then
+   raise exception 'Another sibling crowded out a prior age'; end if;
   perform public.resolve_conversation(acc, conv, u,
     (select ownership_version from public.conversations where id = conv), 'AI');
   if (select handling_mode from public.conversations where id = conv) <> 'HUMAN' then
@@ -176,7 +240,7 @@ begin
   values (conv, 'customer', 'text', 'hi', 'w9') returning id into pending_id;
   insert into app_private.inbound_processing_events(message_id, conversation_id, account_id, received_at)
   values (pending_id, conv, acc, now() - interval '1 minute');
-  if exists (select from public.claim_conversation_work())
+  if exists (select from public.claim_agent_work())
     or (select handoff_reason from public.conversations where id = conv) <> 'AI_BUDGET' then
     raise exception 'Budget limit did not hand off';
   end if;

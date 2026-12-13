@@ -32,6 +32,7 @@ export function keywordSearch(db: SupabaseClient): KnowledgeSearch {
     const whole = await wholeKnowledge(db, accountId)
     if (whole) return whole
     const matches = await db.rpc('match_ai_knowledge_fts', { p_account_id: accountId, p_query: query.slice(0, 500), p_match_count: 5 })
+    if (matches.error) throw new Error('Knowledge lookup unavailable')
     return ((matches.data ?? []) as { content: string; title?: string }[]).map(row => ({ content: row.content, title: row.title ?? null }))
   }
 }

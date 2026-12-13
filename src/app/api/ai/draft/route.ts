@@ -46,7 +46,7 @@ export async function POST(request: Request) {
     // row means "not yours / not found" either way.
     const { data: conversation, error: convErr } = await supabase
       .from('conversations')
-      .select('id')
+      .select('id,last_message_at,ownership_version')
       .eq('id', conversationId)
       .maybeSingle()
     if (convErr) {
@@ -68,11 +68,13 @@ export async function POST(request: Request) {
     const db = supabaseAdmin()
     const queued = await db
       .from('ai_test_questions')
-      .insert({ account_id: accountId, created_by: userId, question: 'Inbox draft', conversation_id: conversationId })
+      .insert({ account_id: accountId, created_by: userId, question: 'Inbox draft', conversation_id: conversationId,
+        ...(body.async === true && { draft_version: version(conversation) }) })
       .select('id')
       .single()
     if (queued.error || !queued.data) return fail('The AI could not write a draft. Try again.', 500, 'draft_failed')
 
+    if (body.async === true) return NextResponse.json({ job: queued.data.id }, { status: 202 })
     let answer: { status: string; reply: string | null; handoff: string | null } | null = null
     const deadline = Date.now() + WAIT_MS
     while (Date.now() < deadline && answer?.status !== 'DONE' && answer?.status !== 'FAILED') {
@@ -87,6 +89,34 @@ export async function POST(request: Request) {
     return answer?.status === 'FAILED'
       ? fail('The AI could not write a draft. Try again.', 502, 'draft_failed')
       : fail('The AI took too long. Check that the reply worker is running.', 504, 'draft_timeout')
+  } catch (err) {
+    return toErrorResponse(err)
+  }
+}
+
+function version(row: { last_message_at: string | null; ownership_version: number }) {
+  return JSON.stringify([row.last_message_at, row.ownership_version])
+}
+
+export async function GET(request: Request) {
+  try {
+    const { supabase, accountId, userId } = await requireRole('agent')
+    const params = new URL(request.url).searchParams
+    const id = params.get('job')
+    const chat = params.get('conversation')
+    if (!id || !chat) return fail('Invalid draft', 400, 'invalid')
+    const db = supabaseAdmin()
+    const { data: job, error } = await db.from('ai_test_questions')
+      .select('status,reply,handoff,draft_version,created_at').eq('id', id)
+      .eq('account_id', accountId).eq('created_by', userId).eq('conversation_id', chat).maybeSingle()
+    if (error || !job) return fail('Draft unavailable', 404, 'missing')
+    const { data } = await supabase.from('conversations').select('last_message_at,ownership_version')
+      .eq('id', chat).eq('account_id', accountId).maybeSingle()
+    if (!data || version(data) !== job.draft_version || Date.now() - Date.parse(job.created_at) > 600000)
+      return fail('Draft expired. Generate a fresh suggestion.', 409, 'stale')
+    if (job.status === 'FAILED' || job.handoff) return fail('Please write this reply manually.', 422, 'handoff')
+    if (job.status !== 'DONE') return NextResponse.json({ pending: true }, { status: 202 })
+    return NextResponse.json({ draft: job.reply }, { headers: { 'Cache-Control': 'no-store' } })
   } catch (err) {
     return toErrorResponse(err)
   }

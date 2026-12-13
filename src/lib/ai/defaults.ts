@@ -28,7 +28,16 @@ export const HANDOFF_SENTINEL = '[[HANDOFF]]'
 export const MAX_OUTPUT_TOKENS = 1024
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000
-const DEFAULT_CONTEXT_MESSAGE_LIMIT = 20
+const DEFAULT_CONTEXT_MESSAGE_LIMIT = 40
+
+/** Only an isolated greeting can skip the catalogue and other business rules. */
+export function isSimpleGreeting(messages: { role: string; content: string }[], business: {
+  draft?: unknown; bookings?: unknown[]; students?: unknown[]
+}, media: boolean) {
+  return !media && !business.draft && !business.bookings?.length && !business.students?.length &&
+    messages.length === 1 && messages[0].role === 'user' &&
+    /^(hi|hello|hai|你好|您好|早安|thanks|谢谢|terima kasih)[!！。. ]*$/i.test(messages[0].content.trim())
+}
 
 /** Per-call provider timeout. Override with `AI_REQUEST_TIMEOUT_MS`. */
 export function aiRequestTimeoutMs(): number {

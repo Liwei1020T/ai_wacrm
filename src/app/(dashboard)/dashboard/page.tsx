@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button'
 import { loadActivity } from '@/lib/dashboard/queries'
 import type { ActivityItem } from '@/lib/dashboard/types'
 import {
-  browserTimeZone,
+
   loadOverview,
   needsSetup,
   parseOverviewRange,
@@ -21,6 +21,7 @@ import {
 import { derivePresence } from '@/lib/presence'
 import { loadTrialStats, type TrialStats } from '@/lib/dashboard/trials'
 
+import { DailyWork } from '@/components/dashboard/daily-work'
 import { ActivityFeed } from '@/components/dashboard/activity-feed'
 import { AttentionRow } from '@/components/dashboard/attention-row'
 import { KpiRow } from '@/components/dashboard/kpi-row'
@@ -50,6 +51,7 @@ function DashboardPageInner() {
   const range = parseOverviewRange(searchParams.get('range'))
 
   const [overview, setOverview] = useState<DashboardOverview | null>(null)
+  const [trialFailure, setTrialFailure] = useState(false)
   const [trials, setTrials] = useState<{ days: OverviewRange; stats: TrialStats } | null>(null)
   const [failed, setFailed] = useState(false)
   const [activity, setActivity] = useState<ActivityItem[] | null>(null)
@@ -61,7 +63,7 @@ function DashboardPageInner() {
 
   const refresh = useCallback((days: OverviewRange) => {
     const request = ++requestRef.current
-    loadOverview(createClient(), days, browserTimeZone())
+    loadOverview(createClient(), days, 'Asia/Kuala_Lumpur')
       .then((data) => {
         if (request !== requestRef.current) return
         setOverview(data)
@@ -79,8 +81,11 @@ function DashboardPageInner() {
     const request = ++trialRequestRef.current
     try {
       const stats = await loadTrialStats(createClient(), range)
-      if (request === trialRequestRef.current) setTrials({ days: range, stats })
+      if (request !== trialRequestRef.current) return
+      setTrialFailure(false)
+      setTrials({ days: range, stats })
     } catch (err) {
+      if (request === trialRequestRef.current) setTrialFailure(true)
       console.error('[dashboard] trials failed:', err)
     }
   }, [range])
@@ -168,10 +173,13 @@ function DashboardPageInner() {
         onRangeChange={handleRangeChange}
       />
 
+      {failed && <p role="alert">Overview may be outdated. <Button onClick={() => refresh(range)}>Retry</Button></p>}
+      {trialFailure && <p role="alert">Trial statistics unavailable. <Button onClick={refreshTrials}>Retry</Button></p>}
+      <DailyWork />
       {data && needsSetup(data.setup) ? (
         <>
           <SetupChecklist setup={data.setup} />
-          <TrialsCard stats={trialStats} />
+          {!trialFailure && <TrialsCard stats={trialStats} />}
         </>
       ) : (
         <>
@@ -184,7 +192,7 @@ function DashboardPageInner() {
           </div>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <TrialsCard stats={trialStats} />
+            {!trialFailure && <TrialsCard stats={trialStats} />}
             <TeamCard data={data} now={now} />
           </div>
 

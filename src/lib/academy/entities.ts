@@ -76,6 +76,8 @@ export const ENTITIES: Record<EntityName, Entity> = {
     { name: 'parent_name', label: 'Parent / guardian', type: 'text' },
     { name: 'contact_phone', label: 'Contact phone', type: 'text', required: true },
     { name: 'level', label: 'Level', type: 'text' }, { name: 'notes', label: 'Notes', type: 'longtext' },
+    { name: 'preferred_area', label: 'Preferred area (shared with AI)', type: 'text' },
+    { name: 'preferred_time', label: 'Preferred days and times (shared with AI)', type: 'text' },
     { name: 'enrolled', label: 'Enrolled student', type: 'boolean' }] },
 }
 

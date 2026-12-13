@@ -43,6 +43,7 @@ Colour in the chrome means something: only late or broken items (a reply over ta
 - Sidebar (≥1024px) collapses to a 64px icon rail with a single icon button at the right of the logo row (it replaces the logo while collapsed); labels move to right-side tooltips on hover and keyboard focus; unread badges stay on the icon; the choice is stored per browser. Phones keep the slide-in drawer.
 - Wide tables scroll horizontally inside their container, never the page.
 - Touch targets at least 40px tall on phones.
+- On phones, keep Trial workbench filters in one horizontally scrollable row with fading edges.
 
 ## 6. Motion
 

@@ -90,7 +90,14 @@ async function main() {
   await Promise.all([
     // Several chats are answered at once (a claim skips chats another loop holds). Sending stays one at a time.
     ...Array.from({ length: CONVERSATION_LOOPS }, () => poll(() => processNextConversation(db, reply, search, transcribe, showTyping), 'conversation')),
+    poll(() => answerNextTestQuestion(db, reply, search, true), 'inbox-drafts'),
     poll(() => answerNextTestQuestion(db, reply, search), 'test-questions', 2_000),
+    poll(async () => {
+      const { error } = await db.from('ai_test_questions').delete().not('draft_version', 'is', null)
+        .lt('created_at', new Date(Date.now() - 600000).toISOString())
+      if (error) throw new Error('Draft cleanup unavailable')
+      return 'idle'
+    }, 'draft-cleanup', 300000),
     poll(generateSessions, 'sessions', 3_600_000),
     // Queues day-before trial reminders into the reply outbox; the dispatch worker sends them.
     poll(async () => {

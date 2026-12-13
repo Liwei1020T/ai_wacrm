@@ -52,5 +52,5 @@ export async function buildConversationContext(
             : `${m.content_type === 'image' ? PICTURE_NOTE : ATTACHMENT_NOTE} ${m.content_text ?? ''}`.trim(),
     }))
     .filter((m) => m.text)
-    .map((m) => ({ role: m.sender === 'customer' ? 'user' : 'assistant', content: m.text }))
+    .map((m) => ({ role: m.sender === 'customer' ? 'user' : 'assistant', content: includeAttachments && m.sender === 'agent' ? '[Staff] ' + m.text : m.text }))
 }

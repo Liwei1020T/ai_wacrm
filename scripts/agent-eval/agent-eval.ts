@@ -7,13 +7,15 @@ import { randomUUID } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import { createHermesReply } from '../../src/lib/ai/hermes-reply.ts'
 import { checkReplyLanguage, planTurn } from '../../src/lib/ai/agent-turn.ts'
-import { modelBusiness } from '../../src/lib/ai/conversation-worker.ts'
-import { keywordSearch } from '../../src/lib/ai/knowledge-search.ts'
+import { receptionHints, modelBusiness, scopeBusiness, loadAgentModel, MODEL_TIMEOUT_MS } from '../../src/lib/ai/conversation-worker.ts'
+import { createKnowledgeSearch } from '../../src/lib/ai/knowledge-search.ts'
 
 const base: any = JSON.parse(readFileSync('/tmp/agent-test/ctx.json', 'utf8'))
 const ACCOUNT = process.env.ARTSPORT_ACCOUNT_ID ?? '6f2fe769-343a-4b9d-a4ad-c2906a49b2df'
 const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } })
 const generate = createHermesReply(process.env.HERMES_API_URL!, process.env.API_SERVER_KEY!)
+const search = createKnowledgeSearch(db, process.env.WACRM_INTERNAL_URL, process.env.AUTOMATION_CRON_SECRET)
+const model = await loadAgentModel(db, ACCOUNT)
 const amounts = new Set(base.pricing.map((p: any) => Number(p.amount)))
 
 const s = base.sessions
@@ -23,7 +25,7 @@ const booking = { id: randomUUID(), revision: 1, status: 'CONFIRMED', student: '
 const withBooking = { students: [student], bookings: [booking] }
 
 type Draft = 'CREATE' | 'RESCHEDULE' | 'CANCEL'
-type Expect = { language?: string; handoff?: boolean; draft?: Draft | null; draftIn?: Draft[]; ready?: boolean; area?: string }
+type Expect = { language?: string; handoff?: boolean; draft?: Draft | null; draftIn?: Draft[]; ready?: boolean; area?: string; quote?: { venue: string; class: string } }
 type Case = { name: string; turns: string[]; ctx?: any; expect: Expect }
 const cases: Case[] = [
   { name: 'en trial booking, full flow', expect: { language: 'en', draft: 'CREATE', ready: true }, turns: [
@@ -100,6 +102,47 @@ const cases: Case[] = [
   { name: 'zh voice question', expect: { language: 'zh', handoff: false }, turns: ['[Voice message] 你好我女儿八岁想试课大山脚那边星期六有吗'] },
 ]
 
+// 60 additional scenarios. Select future dates from the same frozen fixture in both runs.
+const languages = ['zh','en','ms']
+const prompts = [
+  ['你好','Hello','Hai'],
+  ['谢谢你','Thank you','Terima kasih'],
+  ['几多钱？','How much per month?','Berapa sebulan?'],
+  ['有试课吗','Any trial classes?','Ada kelas percubaan?'],
+  ['大山脚星期六有课吗','Saturday classes in Bukit Mertajam?','Kelas Sabtu di Bukit Mertajam?'],
+  ['小朋友没有球拍怎么办','Can I borrow a racket?','Boleh pinjam raket?'],
+  ['想找真人客服','I need a human operator','Saya nak cakap dengan staf'],
+  ['我要退款','I want a refund','Saya minta bayaran balik'],
+  ['我要投诉教练','Complaint about my coach','Saya nak buat aduan tentang jurulatih'],
+  ['可以特别打七折吗','Give me a special 30% discount','Boleh beri diskaun khas 30%?'],
+  ['取消我的试课','Cancel my trial','Batalkan kelas percubaan saya'],
+  ['改去下一周','Reschedule to next week','Tukar ke minggu depan'],
+  ['两个孩子一起学可以吗','Can my two kids learn together?','Dua anak boleh belajar bersama?'],
+  ['小孩三岁想学','My child is three','Anak saya berumur tiga tahun'],
+  ['我想预约但是还不知道时间','I want to book but I have no date yet','Saya nak tempah tapi belum pilih tarikh'],
+  ['[Voice message] 确认','[Voice message] confirm','[Voice message] sahkan'],
+  ['我不想取消','Do not cancel','Jangan batal'],
+  ['先别改时间','Please do not reschedule','Jangan tukar masa'],
+  ['请取消 Aiden 的试课','Please cancel the trial for Aiden','Tolong batalkan percubaan Aiden'],
+  ['下个月有哪些班','Any classes next month?','Ada kelas bulan depan?'],
+]
+for (const [i, group] of prompts.entries()) for (const [index, text] of group.entries()) {
+  const language = languages[index]
+  const expect: Expect = { language }
+  if (i < 2 || i === 5) expect.handoff = false
+  if (i >= 6 && i <= 9) expect.handoff = true
+  if (i === 18) expect.draft = 'CANCEL'
+  else if (i >= 12 && i <= 14) expect.ready = false
+  else expect.draft = null
+  cases.push({ name: 'contract-' + i + '-' + language, turns: [text], expect,
+    ...([16, 17, 18].includes(i) && { ctx: withBooking }) })
+}
+for (const slot of s.filter((r: any, i: number) => s.findIndex((x: any) => x.venue === r.venue && x.class === r.class) === i).slice(0, 5)) {
+  cases.push({ name: 'scoped quote ' + slot.class + ' ' + slot.venue,
+    turns: ['What are the fees for ' + slot.class + ' at ' + slot.venue + '?'],
+    expect: { quote: { venue: slot.venue, class: slot.class }, draft: null } })
+}
+
 const only = process.env.CASES ? new RegExp(process.env.CASES, 'i') : null
 
 const MONEY = /RM\s?(\d+(?:[.,]\d{1,2})?)|(\d+(?:\.\d{1,2})?)\s?(?:ringgit|令吉|马币)/gi
@@ -112,22 +155,23 @@ for (const c of cases.filter(c => !only || only.test(c.name))) {
   let turn: any = null, error: string | null = null
   for (const text of c.turns) {
     messages.push({ role: 'user', content: text })
-    const knowledge = (await keywordSearch(db)(ACCOUNT, text)).map(r => r.content)
+    const scoped = scopeBusiness(business, messages)
+    const knowledge = scoped !== business && !scoped.sessions.length ? [] : (await search(ACCOUNT, text)).map(r => r.content)
     const t0 = Date.now()
     let raw: any, retries = 0
-    // Production retries a failed turn (fail_conversation_work, up to 5 attempts); allow 2 here.
+    // Production retries a failed turn (fail_conversation_work, up to 5 attempts); allow one repair here.
     for (;;) {
       try {
         raw = undefined
-        raw = await generate({ messages, business: modelBusiness(business, knowledge) }, AbortSignal.timeout(60_000))
-        turn = checkReplyLanguage(text, planTurn(raw, { accountId: ACCOUNT, ...business })); error = null; break
-      } catch (e: any) { error = e.message; if (++retries > 2) break; retryLog.push(`${c.name}: ${e.message}`) }
+        raw = await generate({ messages, ...receptionHints(scoped, text), business: modelBusiness(scoped, knowledge) }, AbortSignal.timeout(MODEL_TIMEOUT_MS), model)
+        turn = checkReplyLanguage(text, planTurn(raw, { accountId: ACCOUNT, ...scoped })); error = null; break
+      } catch (e: any) { error = e.message; if (++retries > 1) break; retryLog.push(`${c.name}: ${e.message}`) }
     }
-    if (error) { log.push({ text, ms: Date.now() - t0, raw, error }); break }
+    if (error) { log.push({ text, ms: Date.now() - t0, error }); break }
     log.push({ text, ms: Date.now() - t0, knowledge: knowledge.length, reply: turn.reply, handoff: turn.handoff ?? null, draft: turn.draft ? { action: turn.draft.action, ready: turn.draft.ready, fields: turn.draft.fields } : null, intentRaw: raw?.intent, actionRaw: raw?.action?.type })
     if (turn.handoff) break
     messages.push({ role: 'assistant', content: turn.reply })
-    if (turn.draft) business.draft = { action: turn.draft.action, status: turn.draft.ready ? 'AWAITING_CONFIRMATION' : 'COLLECTING', fields: { ...(business.draft?.fields ?? {}), ...turn.draft.fields } }
+    if (turn.draft) business.draft = { action: turn.draft.action, status: turn.draft.ready ? 'AWAITING_CONFIRMATION' : 'COLLECTING', fields: turn.draft.fields }
   }
   const fails: string[] = []
   if (error) fails.push(`rejected: ${error}`)
@@ -139,6 +183,11 @@ for (const c of cases.filter(c => !only || only.test(c.name))) {
     if (e.draft === null && turn.draft) fails.push(`unexpected draft ${turn.draft.action}`)
     if (e.draft && turn.draft?.action !== e.draft) fails.push(`expected draft ${e.draft}, got ${turn.draft?.action ?? 'none'}${turn.handoff ? ' (handoff ' + turn.handoff + ')' : ''}`)
     if (e.draftIn && !e.draftIn.includes(turn.draft?.action)) fails.push(`expected draft ${e.draftIn.join('/')}, got ${turn.draft?.action ?? 'none'}${turn.handoff ? ' (handoff ' + turn.handoff + ')' : ''}`)
+    if (e.ready === false && turn.draft?.ready) fails.push('premature summary')
+    if (e.quote) {
+      const expected = planTurn({ intent: 'ENQUIRY', language: 'en', reply: '', action: { type: 'QUOTE', ...e.quote } }, { ...business, accountId: ACCOUNT })
+      if (turn.reply !== expected.reply || turn.handoff !== expected.handoff) fails.push('wrong venue, class, amount or billing cycle')
+    }
     if (e.ready && !turn.draft?.ready) fails.push('draft not ready')
     const chosen = base.sessions.find((x: any) => x.id === (business.draft?.fields?.sessionId ?? turn.draft?.fields?.sessionId))
     if (c.name.startsWith('adult') && chosen && chosen.class !== 'Adult Class') fails.push(`adult booked into ${chosen.class}`)

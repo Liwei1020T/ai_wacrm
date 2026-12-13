@@ -43,3 +43,17 @@ Checked 9 December 2026 on the uncommitted working tree above upstream `97f74e0`
 | 33 | PARTIAL | No secrets matched in the diff or new files; app logs held no test phone, name or token. Public routing is not deployed. |
 | 34 | LOCAL | Booking race, job claim with `SKIP LOCKED`, cross-account and stale-revision denial, forged signature, action allow-list tests. |
 | 35 | PARTIAL | Encrypted backup restored into a throwaway database with matching row counts. Storage archive only listed; WAHA session restore untested; **no external outage alerting**; sign-off pending. |
+
+### 13 December 2026 · local regression evidence
+
+Working tree above `61cbffa`. QA-14/15/20 have synthetic handler checks for scoped quotes, reply claims and reason codes. Real model evaluation is still pending. QA-21/23/25/27 now include action-specific confirmation, sibling isolation, committed booking reference and notification setup checks. QA-32 includes a separate browser preview at 1366 and 375 px with local network fixtures. See [implementation status](implementation-status.md) for commands and limits. No live acceptance status changed.
+
+### 13 December 2026 · Agent operations, working tree above 61cbffa
+
+QA-07/08/10/11/13/14/15/20/25/31/32/34 have supplemental local checks in the [implementation log](implementation-status.md). Synthetic model calls validate proposals only. No change to channel acceptance or release sign-off. Expanded scenario definitions are not pass counts.
+
+### 13 December 2026 · Worker claim and offered sessions
+
+QA-14/20/21/22/25/31/32/34 have additional local regression evidence above 61cbffa in the implementation log. The 14-case model smoke run covers structured replies and proposals only. No live channel sign-off.
+
+2026-12-13 · Migration 130, working tree above 61cbffa. Additional local evidence for QA-06/13/14/20/23/32/34 is in the reception entry in implementation-status.md. Isolated SQL replay and a mocked mobile/desktop component preview do not promote any live channel gate.

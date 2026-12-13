@@ -89,7 +89,7 @@ export function MessageActions({
   // hover region matches the bubble's content width — hovering empty space
   // in the row no longer reveals the toolbar.
   return (
-    <div
+    <div id={`chat-message-${message.id}`}
       className={cn(
         "flex w-full",
         isAgent ? "justify-end" : "justify-start",

@@ -132,3 +132,27 @@ it('writes times as am/pm in every language and offers sessions by weekday', asy
   }
 })
 
+
+it.each(['已经帮你订好了！', "You're booked in for tomorrow!", 'Kelas percubaan sudah ditempah.', 'RM 9876'])(
+  'rejects unverified result or price %s', reply => {
+    expect(() => planTurn(out({ type: 'NONE' }, { reply }), context)).toThrow()
+  })
+
+it('does not transfer age or session to a sibling or relabel an existing student', () => {
+  const draft = planTurn(out(booking), context).draft!
+  const second = planTurn(out({ type: 'PROPOSE_BOOKING', studentName: 'B' }),
+    { ...context, draft: { ...draft, status: 'COLLECTING' } })
+  expect(second.draft?.ready).toBe(false)
+  expect(second.draft?.fields.sessionId).toBeUndefined()
+  expect(second.draft?.fields.studentAge).toBeUndefined()
+  expect(planTurn(out({ ...booking, studentId: 'a' }), { ...context,
+    students: [{ id: 'a', name: 'B', age: 9, enrolled: false }] }).handoff).toBe('STUDENT_CHANGED')
+})
+
+it('renders scoped quotes from the venue plan', () => {
+  const plan = { class: 'Basic', currency: 'MYR', cycle: 'month', amount: 100 }
+  const turn = planTurn(out({ type: 'QUOTE', class: 'Basic', venue: 'Hall A' }),
+    { ...context, pricing: [{ ...plan, venue: null }, { ...plan, venue: 'Hall A', amount: 120 }] })
+  expect(turn.reply).toContain('RM120 / month')
+  expect(turn.reply).not.toContain('RM100')
+})

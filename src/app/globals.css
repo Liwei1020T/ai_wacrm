@@ -171,3 +171,8 @@ html[data-theme="court"] {
     @apply font-sans;
   }
 }
+@media (width < 40rem) {
+  :is(main, [role="dialog"]) :is([data-slot="button"], select, input:not([type="checkbox"], [type="radio"], [type="file"])) {
+    min-height: 2.5rem;
+  }
+}

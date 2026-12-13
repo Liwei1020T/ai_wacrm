@@ -48,5 +48,11 @@ begin
   if n.provider <> 'WAHA' or n.waha_session <> 'coach-group-fixture' or n.chat_id <> '120363000000000001@g.us' then
     raise exception 'Group claim is wrong';
   end if;
+  update public.business_settings set coach_group_chat_id = null where account_id = acc;
+  perform app_private.notify_coaches(b1, 'TRIAL_RESCHEDULED', array[c1,c2]);
+  if not exists (select from public.trial_workbench(acc, 'delivery', 0)
+    where booking_id = b1 and kind = 'COACH_NOTICE_SETUP')
+    or exists (select from public.action_items where account_id = acc and kind = 'COACH_UNASSIGNED')
+    then raise exception 'Assigned coaches without consent must be a notification task'; end if;
 end $$;
 rollback;

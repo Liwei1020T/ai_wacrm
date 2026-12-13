@@ -34,7 +34,8 @@ begin
   insert into public.ai_test_questions(account_id, created_by, question) values (acc, u, 'Old question');
   update public.ai_test_questions set created_at = now() - interval '11 minutes' where question = 'Old question';
   insert into public.ai_test_questions(account_id, created_by, question) values (acc, u, 'Do I bring a racket?');
-  select * into strict q from public.claim_ai_test_question();
+  if exists(select from public.claim_ai_task(true)) then raise exception 'Draft queue consumed a test'; end if;
+  select * into strict q from public.claim_ai_task(false);
   if q.question <> 'Do I bring a racket?' or q.status <> 'PROCESSING' then raise exception 'wrong claim: %', q; end if;
   if (select status from public.ai_test_questions where question = 'Old question') <> 'FAILED' then
     raise exception 'stale question not closed';

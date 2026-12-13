@@ -43,3 +43,12 @@ it.each([
   expect(await response.json()).toMatchObject(body)
   expect(state.calls).toEqual([['insert', { account_id: 'acc', created_by: 'u', question: 'Inbox draft', conversation_id: 'chat' }], ['delete', 'id', 'job']])
 })
+
+it('issues a versioned job without blocking or deleting the pending draft', async () => {
+  const response = await POST(new Request('http://x/api/ai/draft', {
+    method: 'POST', body: JSON.stringify({ conversation_id: 'chat', async: true }),
+  }))
+  expect(response.status).toBe(202)
+  expect(await response.json()).toEqual({ job: 'job' })
+  expect(state.calls).toEqual([['insert', expect.objectContaining({ created_by: 'u', draft_version: '[null,null]' })]])
+})
