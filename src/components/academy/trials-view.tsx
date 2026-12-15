@@ -13,6 +13,7 @@ import { BookingPicker, type BookingCatalog } from './booking-picker'
 import { TrialWorkbench } from './trial-workbench'
 import { ActionButton, usePending } from './action-button'
 import { api, FIELD_CLASS, malaysiaTime, PANEL_CLASS, PANEL_HEADER_CLASS } from './api'
+import { LoadError } from './notice'
 
 interface Booking {
   id: string; reference: string; status: string; revision: number; source: string; session_id: string
@@ -47,7 +48,7 @@ const LIVE_TABLES = ['trial_bookings', 'action_items', 'coach_notifications', 'c
 export function TrialsView({ bookingId, openResult, task }: { bookingId?: string; openResult: boolean; task?: string }) {
   const canEdit = useCan('edit-settings')
   const [result, setResult] = useState<{ key: string; data: Data } | null>(null)
-  const [failed, setFailed] = useState<string | null>(null)
+  const [failed, setFailed] = useState<{ key: string; message: string } | null>(null)
   const [catalog, setCatalog] = useState<BookingCatalog>({ venues: [], classes: [] })
   const [filters, setFilters] = useState({ status: '', date: '', venue: '', reference: '' })
   const [reference, setReference] = useState('')
@@ -63,19 +64,21 @@ export function TrialsView({ bookingId, openResult, task }: { bookingId?: string
   const key = new URLSearchParams(bookingId ? { booking: bookingId } : { page: String(page), ...filters }).toString()
   const load = useCallback(async () => {
     const id = ++requestId.current
-    const main = await api<Data>(`/api/bookings?${key}`)
+    let reason = ''
+    const main = await api<Data>(`/api/bookings?${key}`, 'GET', undefined, m => { reason = m })
     if (id !== requestId.current) return
-    setFailed(main ? null : key)
-    if (main) {
-      setResult({ key, data: main })
-      const booking = main.bookings[0]
-      if (canEdit && requestedResult.current && booking?.status === 'CONFIRMED'
-        && Date.parse(booking.class_sessions?.start_at ?? '') <= Date.now()) {
-        requestedResult.current = false
-        setChange({ booking, action: 'COMPLETE', sessionId: '', reason: '' })
-      }
-    }
-  }, [canEdit, key])
+    setFailed(main ? null : { key, message: reason })
+    if (main) setResult({ key, data: main })
+  }, [key])
+  // Opening a result link: once the booking and the admin role are both known, open its result form.
+  // Kept out of load() so the role arriving after the list does not fetch the list again.
+  useEffect(() => {
+    const booking = result?.data.bookings[0]
+    if (!canEdit || !requestedResult.current || booking?.status !== 'CONFIRMED'
+      || Date.parse(booking.class_sessions?.start_at ?? '') > Date.now()) return
+    requestedResult.current = false
+    void Promise.resolve().then(() => setChange({ booking, action: 'COMPLETE', sessionId: '', reason: '' }))
+  }, [canEdit, result])
   useEffect(() => { void Promise.resolve().then(load) }, [load])
   useEffect(() => {
     let active = true
@@ -87,7 +90,7 @@ export function TrialsView({ bookingId, openResult, task }: { bookingId?: string
   const data = result?.data
   const current = result?.key === key ? data : undefined
   if (!data) {
-    return failed === key ? <p role="alert" className="text-sm text-destructive">Could not load. <button className="underline" onClick={() => void load()}>Retry</button></p>
+    return failed?.key === key ? <LoadError message={failed.message} onRetry={() => void load()} />
       : <div role="status" aria-label="Loading" className="space-y-2">{[0, 1, 2].map(i => <div key={i} className="h-16 rounded-lg bg-muted motion-safe:animate-pulse" />)}</div>
   }
   const startOf = (b: Booking) => Date.parse(b.class_sessions?.start_at ?? '')
@@ -100,6 +103,7 @@ export function TrialsView({ bookingId, openResult, task }: { bookingId?: string
   return (
     <div className="space-y-6">
       <TrialWorkbench canEdit={canEdit} refreshed={data} initial={task} />
+      {!canEdit && <p className={muted}>Booking and changing trials needs an admin. Ask one to book or update a trial.</p>}
 
       {canEdit && (
         <section aria-labelledby="new-booking" className={PANEL_CLASS}>
@@ -128,6 +132,7 @@ export function TrialsView({ bookingId, openResult, task }: { bookingId?: string
       <section aria-labelledby="bookings" className={PANEL_CLASS}>
         <header className={PANEL_HEADER_CLASS}>
           <h2 id="bookings" className="scroll-mt-4 font-semibold">Bookings</h2>
+          {current && <span role="status" className="text-sm text-muted-foreground tabular-nums">{current.total} {current.total === 1 ? 'booking' : 'bookings'}</span>}
           {!bookingId && <Button variant="outline" size="sm" onClick={() => {
             setReference('')
             updateFilters({ date: new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kuala_Lumpur' }).format(new Date()), status: 'CONFIRMED', venue: '', reference: '' })
@@ -155,8 +160,17 @@ export function TrialsView({ bookingId, openResult, task }: { bookingId?: string
             {filters.reference && <Button type="button" variant="ghost" size="lg" onClick={() => { setReference(''); updateFilters({ reference: '' }) }}>Clear</Button>}
           </div>
         </form>}
-        {failed === key && <p role="alert" className="text-sm text-destructive">Could not refresh bookings. <button className="underline" onClick={() => void load()}>Retry</button></p>}
-        {!current ? (failed !== key && <p role="status" className={muted}>Loading bookings…</p>) : visible.length === 0 ? <p className={muted}>No bookings.</p> : (
+        {failed?.key === key && <LoadError message={failed.message} onRetry={() => void load()} />}
+        {!current ? (failed?.key !== key && (
+          <div role="status" aria-label="Loading bookings" className="space-y-2 rounded-lg border border-border p-3">
+            {[0, 1, 2, 3].map(i => <div key={i} className="h-5 rounded bg-muted motion-safe:animate-pulse" />)}
+          </div>
+        )) : visible.length === 0 ? (
+          <div className="space-y-1 rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+            {Object.values(filters).some(Boolean) ? <p>No bookings match these filters.</p>
+              : <><p>No bookings yet.</p><p>Book a trial above, or from the family panel in a chat.</p></>}
+          </div>
+        ) : (
           <div className="overflow-x-auto rounded-lg border border-border">
             <Table>
               <TableHeader><TableRow>
@@ -167,7 +181,9 @@ export function TrialsView({ bookingId, openResult, task }: { bookingId?: string
                   <TableRow key={b.id}>
                     <TableCell className="whitespace-nowrap font-mono text-xs">{b.reference}</TableCell>
                     <TableCell>{b.students?.name} ({b.students?.age})</TableCell>
-                    <TableCell>{b.students?.parent_name} {b.students?.contact_phone}</TableCell>
+                    <TableCell>{b.students?.parent_name}{' '}
+                      {b.students?.contact_phone && <a className="whitespace-nowrap underline-offset-2 hover:underline" href={'tel:' + b.students.contact_phone}>{b.students.contact_phone}</a>}
+                    </TableCell>
                     <TableCell>{b.class_sessions?.class_types?.name} · {b.class_sessions?.venues?.name}</TableCell>
                     <TableCell className="whitespace-nowrap">{b.class_sessions && malaysiaTime(b.class_sessions.start_at)}</TableCell>
                     <TableCell>

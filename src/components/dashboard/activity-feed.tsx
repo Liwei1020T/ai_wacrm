@@ -19,6 +19,8 @@ import { Skeleton } from './skeleton'
 interface ActivityFeedProps {
   items: ActivityItem[] | null
   loading: boolean
+  failed?: boolean
+  onRetry?: () => void
 }
 
 const PAGE_SIZES = [5, 10, 20, 50] as const
@@ -33,8 +35,9 @@ const KIND_ICON: Record<ActivityKind, ComponentType<{ className?: string }>> = {
 }
 
 import { useTranslations } from 'next-intl'
+import { LoadError } from '@/components/academy/notice'
 
-export function ActivityFeed({ items, loading }: ActivityFeedProps) {
+export function ActivityFeed({ items, loading, failed, onRetry }: ActivityFeedProps) {
   const t = useTranslations('Dashboard.activityFeed')
   // Start at 5 — a quick scan of the most recent events without
   // dominating vertical real estate. User expands explicitly via the
@@ -62,7 +65,9 @@ export function ActivityFeed({ items, loading }: ActivityFeedProps) {
         </Link>
       </header>
 
-      {loading || !items ? (
+      {failed && !items ? (
+        <div className="p-5"><LoadError onRetry={() => onRetry?.()} /></div>
+      ) : loading || !items ? (
         <div className="space-y-2 p-5">
           {Array.from({ length: 5 }).map((_, i) => (
             <Skeleton key={i} className="h-10 w-full" />

@@ -66,17 +66,22 @@ export function TrialWorkbench({ canEdit, refreshed, initial }: { canEdit: boole
   useEffect(() => {
     let active = true
     void api<{ tasks: Task[]; more: boolean }>(`/api/bookings/tasks?category=${category}&page=${page}`)
-      .then(data => { if (active) setResult({ key, data }) })
+      .then(data => {
+        if (!active) return
+        setResult({ key, data })
+        if (category === 'all' && page === 0) setCounts(data) // the same request the counts use
+      })
     return () => { active = false }
   }, [category, page, key, refreshed, revision])
 
   // Open-task counts per view, from the first page of "All open".
   // shortcut: past 25 open tasks the counts show "25+"; add a count query if the backlog grows that large.
   useEffect(() => {
+    if (category === 'all' && page === 0) return // the list request above already gives them
     let active = true
     void api<{ tasks: Task[]; more: boolean }>('/api/bookings/tasks?category=all&page=0').then(data => { if (active) setCounts(data) })
     return () => { active = false }
-  }, [refreshed, revision])
+  }, [category, page, refreshed, revision])
   const countOf = (filter: Category) => {
     if (!counts || filter === 'history') return null
     const n = filter === 'all' ? counts.tasks.length : counts.tasks.filter(t => t.category === filter).length

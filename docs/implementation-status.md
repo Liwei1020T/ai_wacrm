@@ -622,3 +622,16 @@ From [the UX audit](ux-audit-2026-12-15.md), items H2–H5, M1, M4, M5:
 - Pipelines, Broadcasts, Automations and Flows return 404 unless `ARTSPORT_UPSTREAM_SENDERS=true` (per-request layout gate; deployed value is `false`). Removed the unused dashboard cards that linked there. The Settings rail already hid Templates, Deals and API keys.
 - Kuala Lumpur time for message times, day separators and the activity feed fallback (`malaysiaDay`, `malaysiaHourMinute` in `academy/api.ts`); one `RINGGIT` formatter for Academy pricing; `formatCurrency` uses `en-MY`.
 - Gates: `npx tsc --noEmit` clean; `npx vitest run --exclude '**/._*'` 194 files / 2,122 tests passed (with `._*` included, 61 AppleDouble files fail to load, unrelated); eslint on the changed files clean. Browser (dev server with public env only, test account): status menu, wrapped row at 1440, one-row scroll at 375, 404 on `/pipelines` and `/broadcasts/new`, Contacts failure row via a simulated 500. Not exercised in the browser: the message-load error and the Trials Update form (the test account has no chats or bookings, and booking APIs need the service key).
+
+## 2026-12-15 · Remaining medium UX items (local, not deployed)
+
+From [the UX audit](ux-audit-2026-12-15.md), M2, M3, M6–M11 (M12, languages, waits for the owner):
+
+- Non-admins see why booking, Update, Take over and Close are missing (Trials, chat family panel, ownership bar).
+- Booking from a chat: the toast shows the reference and Kuala Lumpur time, with "Copy for reply" (staff bookings send the parent nothing).
+- Sidebar shows the unread chat count (99+), not a dot. Dashboard trial-task buttons show open counts; Delivery issues in red.
+- Load failures: shared `LoadError` (server reason + Retry) for Trials bookings, Academy tables and the knowledge base; the Dashboard activity feed shows a failure instead of skeletons forever.
+- Bookings table: count beside the title, skeleton rows, dashed empty state, phone is a `tel:` link.
+- Fewer requests: the auth init no longer fetches the profile again when the listener already did; Trials no longer reloads the list when the admin role arrives; the workbench reuses the list request for its counts.
+- Inbox: J/K move between visible chats, "/" focuses search (ignored while typing or in menus and dialogs).
+- Gates: `npx tsc --noEmit` clean; `npx vitest run --exclude '**/._*'` 194 files / 2,122 tests; eslint on changed files clean; `git diff --check` clean. Browser (dev server, public env only, test account): Trials shows the server reason with Retry; Dashboard renders with task counts quietly absent when the API fails; profile and account requests went from two to one per load; "/" moves focus to search. Not exercised: J/K, the booking toast, the bookings table and the non-admin notes (no chats, bookings or non-admin login in the test account; booking APIs need the service key).

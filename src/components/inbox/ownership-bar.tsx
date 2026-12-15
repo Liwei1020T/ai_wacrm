@@ -42,6 +42,7 @@ export function OwnershipBar({ conversation, handlerName, onResolved }: { conver
       </span>
       {isAdmin && !ai && <ReceptionDetail conversation={conversation.id} />}
       {isAdmin && <ReplyTimeline conversation={conversation.id} />}
+      {!isAdmin && <span className="ml-auto text-muted-foreground">Ask an admin to take over or close this chat</span>}
       {isAdmin && (
         <div className="ml-auto flex shrink-0 items-center gap-1">
           <Button size="sm" variant="outline" disabled={busy} onClick={() => command({ mode: ai ? "HUMAN" : "AI" })}>

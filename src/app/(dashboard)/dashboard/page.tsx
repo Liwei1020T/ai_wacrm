@@ -95,12 +95,14 @@ function DashboardPageInner() {
     void Promise.resolve().then(refreshTrials)
   }, [range, refresh, refreshTrials])
 
+  const [activityFailed, setActivityFailed] = useState(false)
+  const [activityRetry, setActivityRetry] = useState(0)
   useEffect(() => {
     loadActivity(createClient(), 50)
-      .then(setActivity)
-      .catch((err) => console.error('[dashboard] activity failed:', err))
+      .then((items) => { setActivity(items); setActivityFailed(false) })
+      .catch((err) => { console.error('[dashboard] activity failed:', err); setActivityFailed(true) })
       .finally(() => setActivityLoading(false))
-  }, [])
+  }, [activityRetry])
 
   useEffect(() => {
     const tick = window.setInterval(() => {
@@ -196,7 +198,7 @@ function DashboardPageInner() {
             <TeamCard data={data} now={now} />
           </div>
 
-          <ActivityFeed items={activity} loading={activityLoading} />
+          <ActivityFeed items={activity} loading={activityLoading} failed={activityFailed} onRetry={() => setActivityRetry((n) => n + 1)} />
         </>
       )}
     </div>

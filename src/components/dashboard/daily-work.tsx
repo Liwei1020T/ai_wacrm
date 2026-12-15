@@ -9,13 +9,15 @@ import { buttonVariants } from '@/components/ui/button'
 import { useWorkerHealth, workerSummary } from '@/components/agents/worker-status'
 import { workerAlerts } from '@/lib/ai/worker-health'
 import { cn } from '@/lib/utils'
+import { api } from '@/components/academy/api'
 
 // Needs staff and Waiting are the attention tiles right below; these are the trial tasks without a tile.
 const shortcuts = [
-  ['Record attendance', '/trials?tasks=attendance'],
-  ['Manual reminders', '/trials?tasks=reminder'],
-  ['Delivery issues', '/trials?tasks=delivery'],
-]
+  ['Record attendance', 'attendance'],
+  ['Manual reminders', 'reminder'],
+  ['Delivery issues', 'delivery'],
+] as const
+type OpenTasks = { tasks: { category: string }[]; more: boolean }
 
 type Tone = 'good' | 'warn' | 'bad' | 'off'
 type Check = { label: string; href: string; tone: Tone }
@@ -32,6 +34,17 @@ export function DailyWork() {
   const [retry, setRetry] = useState(0)
   const { accountId } = useAuth()
   const health = useWorkerHealth(admin ? accountId : null, retry)
+  const [open, setOpen] = useState<OpenTasks | null>(null)
+  useEffect(() => {
+    let active = true
+    // Same first page the Trials workbench counts from; no toast if it fails, the buttons just show no count.
+    void api<OpenTasks>('/api/bookings/tasks?category=all&page=0', 'GET', undefined, () => {}).then(data => { if (active) setOpen(data) })
+    return () => { active = false }
+  }, [retry])
+  const countOf = (category: string) => {
+    const n = open?.tasks.filter(t => t.category === category).length ?? 0
+    return n === 0 ? null : open?.more ? `${n}+` : String(n)
+  }
   useEffect(() => {
     if (!admin) return
     let active = true
@@ -67,8 +80,13 @@ export function DailyWork() {
   return <section aria-label="Daily work" className="rounded-xl border bg-card">
     <div className="flex flex-wrap items-center gap-2 p-3">
       <span className="mr-1 text-xs font-medium text-muted-foreground max-sm:basis-full">Trial tasks</span>
-      {shortcuts.map(([label, href]) =>
-        <Link className={buttonVariants({ className: 'max-sm:min-h-10 max-sm:flex-1', variant: 'outline', size: 'sm' })} key={href} href={href}>{label}</Link>)}
+      {shortcuts.map(([label, category]) => {
+        const count = countOf(category)
+        return <Link className={buttonVariants({ className: 'max-sm:min-h-10 max-sm:flex-1', variant: 'outline', size: 'sm' })} key={category} href={'/trials?tasks=' + category}>
+          {label}
+          {count && <span className={cn('tabular-nums', category === 'delivery' ? 'font-semibold text-destructive' : 'text-muted-foreground')}>{count}</span>}
+        </Link>
+      })}
     </div>
     {admin && <ul aria-label="Setup and AI status" className="grid border-t px-1.5 py-1.5 text-sm sm:grid-cols-2 xl:grid-cols-3">
       {[...worker, ...(checks ?? [])].map(c => <li key={c.href}>

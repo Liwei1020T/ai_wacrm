@@ -245,9 +245,10 @@ export function Sidebar({ open = false, onClose, collapsed = false, onToggleColl
                     {showUnreadDot && (
                       <span
                         aria-label={t("unreadConversations", { count: totalUnread })}
-                        className={cn("relative flex h-2 w-2", collapsed && "lg:absolute lg:top-1.5 lg:right-3")}
+                        className={cn("flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[11px] font-semibold tabular-nums text-primary-foreground",
+                          collapsed && "lg:absolute lg:-top-1 lg:right-0.5 lg:h-4 lg:min-w-4")}
                       >
-                        <span className="relative inline-flex h-2 w-2 rounded-full bg-primary" />
+                        {totalUnread > 99 ? "99+" : totalUnread}
                       </span>
                     )}
                     {showNotificationBadge && (

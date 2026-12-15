@@ -313,6 +313,30 @@ export function ConversationList({
     [onSelect]
   );
 
+  // J / K step through the visible chats, "/" jumps to search; ignored while typing.
+  const searchRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (e.metaKey || e.ctrlKey || e.altKey || el?.isContentEditable || el?.closest("input, textarea, select, [role=dialog], [role=menu]")) return;
+      if (e.key === "/") {
+        e.preventDefault();
+        searchRef.current?.focus();
+        return;
+      }
+      const step = e.key === "j" ? 1 : e.key === "k" ? -1 : 0;
+      if (!step || !filtered.length) return;
+      const at = filtered.findIndex((c) => c.id === activeConversationId);
+      const next = filtered[Math.min(filtered.length - 1, Math.max(0, at === -1 ? 0 : at + step))];
+      if (!next || next.id === activeConversationId) return;
+      e.preventDefault();
+      onSelect(next);
+      document.querySelector(`[data-conversation="${next.id}"]`)?.scrollIntoView({ block: "nearest" });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [filtered, activeConversationId, onSelect]);
+
   const activeFilter = FILTER_GROUPS.flat().find((o) => o.value === filter);
   const statusFilter = FILTER_GROUPS[FILTER_GROUPS.length - 1].find((o) => o.value === filter);
 
@@ -326,10 +350,13 @@ export function ConversationList({
         <div className="relative">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
+            ref={searchRef}
             value={search}
             onChange={handleSearchChange}
             placeholder={t("searchPlaceholder")}
             aria-label={t("searchPlaceholder")}
+            aria-keyshortcuts="/"
+            title="Press / to search, J and K to move between chats"
             className="border-border bg-muted pl-9 text-sm text-foreground placeholder-muted-foreground focus:border-primary/50"
           />
         </div>
@@ -644,6 +671,8 @@ function ConversationItem({
   return (
     <button
       onClick={handleClick}
+      aria-current={isActive || undefined}
+      data-conversation={conversation.id}
       className={cn(
         "flex w-full items-start gap-3 px-3 py-3 text-left transition-colors hover:bg-muted/50",
         isActive && "border-l-2 border-primary bg-muted/70"

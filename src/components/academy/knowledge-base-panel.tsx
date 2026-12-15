@@ -16,7 +16,7 @@ import { cn } from '@/lib/utils'
 import { handoffReasonText } from '@/lib/inbox/handoff-reason'
 import { ActionButton } from './action-button'
 import { api, FIELD_CLASS, malaysiaTime } from './api'
-import { Notice } from './notice'
+import { LoadError, Notice } from './notice'
 
 type Doc = { id: string; title: string; content: string; category: string; language: string | null; enabled: boolean; updated_at: string; index_state: string }
 type Test = { simulate_booking: boolean; id: string; question: string; status: string; reply: string | null; handoff: string | null; sources: { title: string }[]; created_at: string }
@@ -32,7 +32,7 @@ export function KnowledgeBasePanel() {
   const canEdit = useCan('edit-settings')
   const [docs, setDocs] = useState<Doc[] | null>(null)
   const [tests, setTests] = useState<Test[]>([])
-  const [failed, setFailed] = useState(false)
+  const [failed, setFailed] = useState<string | null>(null)
   const [filter, setFilter] = useState('')
   const [category, setCategory] = useState('')
   const [compare, setCompare] = useState<Test[]>([])
@@ -46,11 +46,12 @@ export function KnowledgeBasePanel() {
   const [embeddingsKey, setEmbeddingsKey] = useState('')
 
   const load = useCallback(async () => {
+    let reason = ''
     const [list, recent] = await Promise.all([
-      api<{ documents: Doc[] }>('/api/ai/knowledge'),
+      api<{ documents: Doc[] }>('/api/ai/knowledge', 'GET', undefined, m => { reason = m }),
       api<{ questions: Test[] }>('/api/ai/knowledge/test'),
     ])
-    setFailed(!list)
+    setFailed(list ? null : reason)
     if (list) setDocs(list.documents)
     if (recent) setTests(recent.questions)
   }, [])
@@ -215,7 +216,7 @@ export function KnowledgeBasePanel() {
           {canEdit && <Button onClick={() => setEditing(EMPTY)}>Add document</Button>}
         </div>
 
-        {failed ? <p role="alert" className="text-sm text-destructive">Could not load. <button className="underline" onClick={() => void load()}>Retry</button></p>
+        {failed !== null ? <LoadError message={failed} onRetry={() => void load()} />
           : !visible ? <div role="status" aria-label="Loading" className="h-24 rounded-lg bg-muted motion-safe:animate-pulse" />
           : visible.length === 0 ? (
             <p className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">

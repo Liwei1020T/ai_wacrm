@@ -13,7 +13,7 @@ import { missingInfo } from '@/lib/academy/views'
 import { ActionButton } from './action-button'
 import { api, FIELD_CLASS, malaysiaTime, RINGGIT } from './api'
 import { BookingPicker, type BookingCatalog } from './booking-picker'
-import { Notice } from './notice'
+import { LoadError, Notice } from './notice'
 
 type Row = Record<string, unknown> & { id: string }
 type Options = Record<string, Row[]>
@@ -73,7 +73,7 @@ export function EntityPanel({ entity }: { entity: EntityName }) {
   const config = ENTITIES[entity]
   const canEdit = useCan('edit-settings')
   const [rows, setRows] = useState<Row[] | null>(null)
-  const [failed, setFailed] = useState(false)
+  const [failed, setFailed] = useState<string | null>(null)
   const [options, setOptions] = useState<Options>({})
   const [filter, setFilter] = useState('')
   const [page, setPage] = useState(0)
@@ -113,14 +113,15 @@ export function EntityPanel({ entity }: { entity: EntityName }) {
     // Sessions run to the thousands: fetch only the ones this page points at.
     refs.delete('class_sessions')
     const params = new URLSearchParams({ page: String(page), ...(entity === 'class_sessions' ? scope : {}), ...(query ? { q: query } : {}) })
+    let reason = ''
     const [main, ...others] = await Promise.all([
-      api<{ rows: Row[]; total: number }>(`/api/academy/${entity}?${params}`),
+      api<{ rows: Row[]; total: number }>(`/api/academy/${entity}?${params}`, 'GET', undefined, m => { reason = m }),
       ...[...refs].map(name => api<{ rows: Row[]; total: number }>(`/api/academy/${name}?page=0`)),
     ])
     const sessionField = config.fields.find(f => f.ref === 'class_sessions')
     const ids = sessionField ? [...new Set((main?.rows ?? []).map(r => r[sessionField.name]).filter(Boolean))] : []
     const sessions = ids.length ? await api<{ rows: Row[] }>(`/api/academy/class_sessions?ids=${ids.join(',')}`) : null
-    setFailed(!main)
+    setFailed(main ? null : reason)
     setRows(main?.rows ?? [])
     setTotal(main?.total ?? 0)
     setOptions({ ...Object.fromEntries([...refs].map((name, i) => [name, others[i]?.rows ?? []])), class_sessions: sessions?.rows ?? [] })
@@ -175,7 +176,7 @@ export function EntityPanel({ entity }: { entity: EntityName }) {
           <input aria-label={`Filter ${config.label}`} placeholder={serverSearch ? 'Name, parent or phone…' : 'Filter…'} value={filter}
             onChange={e => setFilter(e.target.value)} className={`${FIELD_CLASS} pl-8`} />
         </div>
-        {visible && !failed && (
+        {visible && failed === null && (
           <span role="status" className="text-sm text-muted-foreground tabular-nums">
             {(filter && !serverSearch) || shown !== rows ? `${visible.length} of ${rows!.length}` : total > rows!.length ? `${rows!.length} of ${total}` : rows!.length} {(total > 1 ? total : rows!.length) === 1 ? 'row' : 'rows'}
             {filter && !serverSearch && total > rows!.length && ' on this page'}
@@ -221,7 +222,7 @@ export function EntityPanel({ entity }: { entity: EntityName }) {
             {[0, 1, 2, 3, 4].map(i => <div key={i} className="h-5 rounded bg-muted motion-safe:animate-pulse" />)}
           </div>
         )
-        : failed ? <p role="alert" className="text-sm text-destructive">Could not load. <button className="underline" onClick={() => void load()}>Retry</button></p>
+        : failed !== null ? <LoadError message={failed} onRetry={() => void load()} />
         : visible.length === 0 ? (
           <div className="space-y-1 rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
             {filter || Object.values(scope).some(Boolean)
