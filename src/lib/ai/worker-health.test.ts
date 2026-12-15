@@ -23,6 +23,11 @@ describe('worker alerts', () => {
       .toEqual(['Sending off'])
   })
 
+  it('says WhatsApp is disconnected and sending is paused', () => {
+    expect(workerAlerts(health({ channelDown: 'SCAN_QR_CODE' }))).toEqual(['WhatsApp disconnected (SCAN_QR_CODE), sending paused'])
+    expect(workerAlerts(health({ channelDown: null }))).toEqual([])
+  })
+
   it('reports pause, limit, delay, exhausted and unverified work', () => {
     expect(workerAlerts(health({ dailyLimit: 0 }))).toEqual(['AI paused'])
     expect(workerAlerts(health({ today: 30, oldestSendSeconds: 300, dead: 2, unknown: 1 })))

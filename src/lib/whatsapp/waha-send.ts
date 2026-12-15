@@ -10,6 +10,19 @@ export type WahaFile = { image: boolean; mimetype: string; filename: string; dat
 let lastSendAt = 0
 const lastSendTo = new Map<string, number>()
 
+/** A session's WAHA status ("WORKING", "SCAN_QR_CODE", "FAILED"…); "UNREACHABLE" when WAHA does not answer. Read only. */
+export function createWahaStatusReader(baseUrl: string, apiKey: string, request = fetch) {
+  return async (session: string): Promise<string> => {
+    const response = await request(new URL(`/api/sessions/${encodeURIComponent(session)}`, baseUrl), {
+      redirect: 'error', signal: AbortSignal.timeout(5_000),
+      headers: { 'X-Api-Key': apiKey, Accept: 'application/json' },
+    }).catch(() => null)
+    if (!response?.ok) return 'UNREACHABLE'
+    const body = await response.json().catch(() => null) as { status?: unknown } | null
+    return typeof body?.status === 'string' && body.status.trim() ? body.status.trim().slice(0, 40) : 'UNREACHABLE'
+  }
+}
+
 export function createWahaTextSender(baseUrl: string, apiKey: string, request = fetch, { allow, humanize = true, groups = false }: Options = {}) {
   const endpoint = new URL('/api/sendText', baseUrl)
   if (!['http:', 'https:'].includes(endpoint.protocol) || endpoint.username || endpoint.password || !apiKey) {

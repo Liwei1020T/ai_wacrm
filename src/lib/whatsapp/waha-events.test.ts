@@ -28,6 +28,21 @@ it.each([['api', 'API'], ['app', 'APP'], [undefined, 'UNKNOWN']])(
   expect(result).toMatchObject({ kind: 'outbound', source: expected })
 })
 
+it('keeps the text and time of a message sent from the phone, and only those', () => {
+  const sent = (patch: object) => normalizeWahaEvent({
+    ...incoming, event: 'message.any',
+    payload: { ...incoming.payload, id: 'true_123@lid_abc', to: '123@lid', fromMe: true, source: 'app', ...patch },
+  }, 'default')
+  expect(sent({})).toEqual({
+    session: 'default', kind: 'outbound', providerMessageId: 'true_123@lid_abc', chatId: '123@lid',
+    source: 'APP', text: 'Hello', timestamp: 1_800_000_000,
+  })
+  expect(sent({ hasMedia: true, body: 'menu' })).toMatchObject({ text: '[Attachment - open WhatsApp to view] menu' })
+  // No usable time or text: still an outbound event (it takes the chat over) but nothing to save.
+  expect(sent({ timestamp: undefined })).not.toHaveProperty('text')
+  expect(sent({ body: '' })).not.toHaveProperty('text')
+})
+
 it('maps a device acknowledgement to a correlated delivery update', () => {
   expect(normalizeWahaEvent({
     ...incoming, event: 'message.ack',

@@ -127,13 +127,44 @@ export const statesFacts = (text: string) => readTimes(text).times.length > 0 ||
 // Words most venue names share; what is left names the venue ("CHK Arena, Bukit Mertajam" → CHK, Bukit, Mertajam).
 const GENERIC = /^(?:badminton|court|arena|hall|sports?|centre|center|complex|kompleks|dewan|the|and|beside|school|international|association|branch|persatuan|taman|club)$/i
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-/** Where the reply first names this venue, in full or by one of its own words (it may shorten "Kota Permai MBSP Badminton Court"); -1 if never. */
-export function venueAt(text: string, venue: string): number {
+const venueWords = (venue: string) => venue.split(/[^\p{L}\p{N}]+/u).filter(w => w.length >= 3 && !GENERIC.test(w))
+/**
+ * Where the reply first names this venue, in full or by one of its own words (it may shorten "Kota Permai MBSP
+ * Badminton Court"); -1 if never. With `all` (every venue name the model was given), a word that also appears in
+ * another venue's name no longer counts: "Bukit" names neither "Bukit Jambul" nor "CHK Arena, Bukit Mertajam".
+ */
+export function venueAt(text: string, venue: string, all: string[] = []) {
   const full = text.toLowerCase().indexOf(venue.toLowerCase())
-  const words = venue.split(/[^\p{L}\p{N}]+/u).filter(w => w.length >= 3 && !GENERIC.test(w))
+  const shared = new Set(all.filter(v => v !== venue).flatMap(venueWords).map(w => w.toLowerCase()))
+  const words = venueWords(venue).filter(w => !shared.has(w.toLowerCase()))
     .map(w => new RegExp(`(?:^|[^\\p{L}])${escape(w)}(?:[^\\p{L}]|$)`, 'iu').exec(text)?.index ?? -1)
   const found = [full, ...words].filter(i => i >= 0)
   return found.length ? Math.min(...found) : -1
+}
+
+/** The reply may name only `allowed` among `all` venues (an offer or quote must not drift to another venue). */
+export function checkVenues(text: string, allowed: string[], all: string[]) {
+  for (const venue of all) {
+    if (!allowed.includes(venue) && venueAt(text, venue, all) >= 0) throw new Error('Reply names a venue not offered')
+  }
+}
+
+/**
+ * Each amount after a venue's name, up to the next venue named, must be one of that venue's plans: a price of
+ * venue A written beside venue B is refused. Amounts before any venue are checked against all plans by checkAmounts.
+ */
+export function checkVenuePrices(text: string, venues: { venue: string; plans: Plan[] }[], all: string[]) {
+  const marks = [...new Set(venues.map(v => v.venue))]
+    .map(venue => ({ venue, at: venueAt(text, venue, all) })).filter(m => m.at >= 0).sort((a, b) => a.at - b.at)
+  for (const [i, mark] of marks.entries()) {
+    const segment = text.slice(mark.at, marks[i + 1]?.at ?? text.length)
+    const plans = venues.filter(v => v.venue === mark.venue).flatMap(v => v.plans)
+    try {
+      checkAmounts(segment, plans, false)
+    } catch {
+      throw new Error('Reply gives a price of another venue')
+    }
+  }
 }
 
 export type Plan = { amount: number; currency: string; cycle: string }
@@ -180,16 +211,17 @@ const readRelative = (text: string) => scan<number>(text, RELATIVE.map(([pattern
  * whenever it gives dates or weekdays; "tomorrow" must be an offered day. Choices must come in the order
  * offered, since the customer may answer "2". Every time range it states must be an offered one.
  */
-export function checkOffers(text: string, offers: Offer[], today: string) {
+export function checkOffers(text: string, offers: Offer[], today: string, all: string[] = []) {
   const { times, ranges } = readTimes(text)
   const timeAt = (o: Offer) => times.find(t => sameClock(t.value, minutesOf(o.startAt)))?.at ?? -1
   for (const o of offers) {
     if (timeAt(o) < 0) throw new Error('Reply leaves out an offered time')
-    if (venueAt(text, o.venue) < 0) throw new Error('Reply leaves out an offered venue')
+    if (venueAt(text, o.venue, all) < 0) throw new Error('Reply leaves out an offered venue')
   }
   // shortcut: offers that share both venue and start time are not order-checked; number them if that matters.
   const distinct = (key: (o: Offer) => number) => new Set(offers.map(key)).size === offers.length
-  const at = distinct(o => venueAt(text, o.venue)) ? (o: Offer) => venueAt(text, o.venue) : distinct(timeAt) ? timeAt : null
+  const at = distinct(o => venueAt(text, o.venue, all)) ? (o: Offer) => venueAt(text, o.venue, all) : distinct(timeAt) ? timeAt : null
+  checkVenues(text, offers.map(o => o.venue), all)
   if (at && offers.some((o, i) => i > 0 && at(o) < at(offers[i - 1]))) throw new Error('Reply gives the choices out of order')
   for (const days of readRelative(text)) {
     const day = new Date(Date.parse(today + 'T00:00:00Z') + days * 86400_000).toISOString().slice(0, 10)
@@ -220,8 +252,22 @@ export function checkOffers(text: string, offers: Offer[], today: string) {
   for (const [i, part] of parts.entries()) {
     const o = offers[i]
     const stated = readTimes(part.text).times
-    if ((stated.length && !stated.some(t => sameClock(t.value, minutesOf(o.startAt)))) || venueAt(part.text, o.venue) < 0) {
+    if ((stated.length && !stated.some(t => sameClock(t.value, minutesOf(o.startAt)))) || venueAt(part.text, o.venue, all) < 0) {
       throw new Error('Reply numbers the choices out of order')
     }
+  }
+}
+
+/**
+ * A plain reply (no OPTIONS or QUOTE) may state only clock times that some session starts or ends at, or that the
+ * conversation or the knowledge base already gives (`said`): a timetable time it made up is refused (SPEC §6.5).
+ */
+export function checkStatedTimes(text: string, sessions: { startAt: string; endAt?: string }[], said: string) {
+  const known = sessions.flatMap(s => [s.startAt, s.endAt].filter(t => t !== undefined).map(minutesOf))
+  const told = readTimes(said).times.map(t => t.value)
+  for (const { value } of readTimes(text).times) {
+    if (known.some(m => sameClock(value, m))) continue
+    if (told.some(c => sameClock(value, c.minutes) || sameClock(c, value.minutes))) continue
+    throw new Error('Reply states a time no session has')
   }
 }

@@ -13,6 +13,7 @@ if (process.env.WACRM_INTERNAL_URL && process.env.AUTOMATION_CRON_SECRET) {
 if (process.env.ARTSPORT_DISPATCH_ENABLED === 'true') {
   maxAgeMs.dispatch = 120_000
   maxAgeMs.coach = 120_000
+  maxAgeMs['waha-status'] = 120_000
 }
 
 const now = Date.now()

@@ -40,22 +40,23 @@ export function normalizeWahaEvent(input: unknown, expectedSession: string) {
     return status ? { ...base, kind: 'delivery' as const, status } : null
   }
   if (event.event !== 'message' && event.event !== 'message.any') return null
-  if (payload.fromMe) {
-    return {
-      ...base, kind: 'outbound' as const,
-      source: payload.source === 'api' ? 'API' : payload.source === 'app' ? 'APP' : 'UNKNOWN',
-    }
-  }
   // Attachments are not understood yet, but they must still reach the Inbox.
   const caption = typeof payload.body === 'string' ? payload.body.trim() : ''
   // Locations, contact cards, polls and similar carry no text and may not set hasMedia.
   const rich = Object.keys(object(object(payload._data)?.message) ?? {}).some(key => NON_TEXT.test(key))
   const text = payload.hasMedia === true || (rich && !caption) ? `${ATTACHMENT_NOTE} ${caption}`.trim()
     : payload.hasMedia === false ? caption : ''
-  if (!text
-    || typeof payload.timestamp !== 'number' || !Number.isSafeInteger(payload.timestamp) || payload.timestamp <= 0) {
-    return null
+  const timed = typeof payload.timestamp === 'number' && Number.isSafeInteger(payload.timestamp) && payload.timestamp > 0
+  if (payload.fromMe) {
+    // A reply typed on the phone (APP) is saved as a staff message; the text also lets an API echo settle an UNKNOWN send.
+    const sent = text && timed ? { text: payload.hasMedia === false && caption ? payload.body as string : text, timestamp: payload.timestamp as number } : {}
+    return {
+      ...base, kind: 'outbound' as const,
+      source: payload.source === 'api' ? 'API' : payload.source === 'app' ? 'APP' : 'UNKNOWN',
+      ...sent,
+    }
   }
+  if (!text || !timed) return null
   // NOWEB passes the Baileys message as `_data`: the sender's own display name, and for a
   // hidden-number (@lid) chat sometimes the phone JID as `remoteJidAlt` / `senderPn`.
   const data = object(payload._data)
@@ -70,7 +71,7 @@ export function normalizeWahaEvent(input: unknown, expectedSession: string) {
   return {
     ...base, kind: 'inbound' as const,
     text: payload.hasMedia === false && caption ? payload.body as string : text,
-    timestamp: payload.timestamp,
+    timestamp: payload.timestamp as number,
     ...(pushName && { pushName }),
     ...(phone && { phone }),
     ...(mediaRef && { media: mediaRef, caption }),

@@ -8,7 +8,7 @@ import { createKnowledgeSearch } from './knowledge-search.ts'
 import { customerWaitedMs, dispatchNextAiReply } from './outbound-worker.ts'
 import { sendMetaAiReply } from '../whatsapp/meta-ai-send.ts'
 import { sendMetaCoachNotice } from '../whatsapp/meta-coach-send.ts'
-import { createWahaTextSender } from '../whatsapp/waha-send.ts'
+import { createWahaStatusReader, createWahaTextSender } from '../whatsapp/waha-send.ts'
 import { createReplyModel, OPENCODE_GO_CHAT_URL } from './reply-model.ts'
 import { createTranscriber } from './voice.ts'
 import { createTypingIndicator } from './typing.ts'
@@ -63,8 +63,12 @@ async function main() {
         await writeFile(`/tmp/artsport-worker-${name}`, String(Date.now()))
         if (outcome !== 'idle') continue
       } catch (error) {
-        // Message only: a stack or cause could carry request bodies.
-        console.error(`${name} operation failed: ${error instanceof Error ? error.message : String(error)}`)
+        // Message and code only: a stack, cause or details could carry request bodies. Supabase errors are plain objects.
+        const e = error as { message?: unknown; code?: unknown }
+        console.error(`${name} operation failed: ${[e?.code, e?.message ?? String(error)].filter(Boolean).join(' ')}`)
+        // A long-interval job (reminders, sessions) that failed, e.g. while the database was still starting, retries soon.
+        await delay(Math.min(idleMs, 15_000), undefined, { signal: stop.signal }).catch(() => {})
+        continue
       }
       await delay(idleMs, undefined, { signal: stop.signal }).catch(() => {})
     }
@@ -80,6 +84,27 @@ async function main() {
     if (!response.ok) throw new Error(`replay HTTP ${response.status}`)
     return (await response.json()).claimed ? 'replayed' : 'idle'
   }
+
+  // Sessions WAHA does not report as WORKING. While any is down nothing is sent; messages still arrive and replies
+  // wait in the outbox (sending into a dead session would only end FAILED or UNKNOWN).
+  // shortcut: pauses every send when any session is down; filter by session once one deployment has several.
+  const down = new Set<string>()
+  const wahaStatus = dispatchEnabled ? createWahaStatusReader(WAHA_API_URL!, WAHA_API_KEY!) : null
+  async function checkSessions() {
+    const sessions = await db.rpc('waha_session_names')
+    if (sessions.error) throw sessions.error
+    const names = (sessions.data ?? []) as string[]
+    for (const name of down) if (!names.includes(name)) down.delete(name)
+    for (const name of names) {
+      const status = await wahaStatus!(name)
+      if (status === 'WORKING') down.delete(name)
+      else down.add(name)
+      const saved = await db.rpc('record_waha_session_status', { p_session: name, p_status: status })
+      if (saved.error) throw saved.error
+    }
+    return 'idle'
+  }
+  const whenUp = (send: () => Promise<string>) => () => down.size ? Promise.resolve('idle') : send()
 
   async function generateSessions() {
     const schedules = await db.from('schedules').select('account_id').eq('active', true)
@@ -110,16 +135,17 @@ async function main() {
       return 'idle'
     }, 'reminders', 300_000),
     WACRM_INTERNAL_URL && AUTOMATION_CRON_SECRET && poll(replayWebhooks, 'webhook-replay', 15_000),
-    waha && poll(() => dispatchNextAiReply(db, async (message, signal, stillWanted) =>
+    wahaStatus && poll(checkSessions, 'waha-status', 30_000),
+    waha && poll(whenUp(() => dispatchNextAiReply(db, async (message, signal, stillWanted) =>
       message.provider === 'META'
         ? sendMetaAiReply(db, message, signal, stillWanted)
         : waha(message.session, message.chatId, message.text, signal, stillWanted, undefined, await customerWaitedMs(db, message.conversationId))
-    ), 'dispatch'),
-    waha && poll(() => dispatchNextCoachNotification(db, (notice, signal) =>
+    )), 'dispatch'),
+    waha && poll(whenUp(() => dispatchNextCoachNotification(db, (notice, signal) =>
       notice.provider === 'META'
         ? sendMetaCoachNotice(db, notice, signal)
         : wahaCoach!(notice.waha_session!, notice.chat_id ?? '', notice.body, signal)
-    ), 'coach'),
+    )), 'coach'),
   ])
 }
 

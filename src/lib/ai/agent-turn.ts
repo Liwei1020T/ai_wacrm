@@ -2,7 +2,7 @@
 // and amount in them, and renders every summary (SPEC §6.5, §8.3). Runs under node --experimental-strip-types.
 
 import { DEFAULT_TEMPLATES, renderTemplate, templateError } from './confirmation-template.ts'
-import { checkAmounts, checkOffers, readAmounts, statesFacts, type Plan } from './reply-facts.ts'
+import { checkAmounts, checkOffers, checkStatedTimes, checkVenuePrices, checkVenues, readAmounts, statesFacts, type Plan } from './reply-facts.ts'
 
 export type Language = 'en' | 'zh' | 'ms'
 export interface AgentContext {
@@ -220,7 +220,8 @@ export function selectedOffer(number: number, offers: Offer[], context: AgentCon
   return planTurn({ intent: 'TRIAL', language, reply, action: { type: 'PROPOSE_BOOKING', sessionId: valid.id } }, context)
 }
 
-export function planTurn(raw: unknown, context: AgentContext): Turn {
+/** `said`: the conversation and knowledge the model was given; a plain reply's times are checked against it and the sessions. */
+export function planTurn(raw: unknown, context: AgentContext, said?: string): Turn {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Invalid model output')
   const output = raw as Record<string, unknown>
   if (Object.keys(output).some(k => !['reply', 'intent', 'language', 'interest', 'action'].includes(k))) {
@@ -267,7 +268,9 @@ export function planTurn(raw: unknown, context: AgentContext): Turn {
     }
     const plans = offers.map(s => plansFor(context, s.class, s.venue))
     if (action.fees && plans.some(p => !p.length)) return { ...base, reply: '', handoff: 'MISSING_INFO' }
-    checkOffers(reply, offers, context.today)
+    const venues = [...new Set(context.sessions.map(s => s.venue))]
+    checkOffers(reply, offers, context.today, venues)
+    checkVenuePrices(reply, offers.map((o, i) => ({ venue: o.venue, plans: plans[i] })), venues)
     return { ...base, offers, reply: checkedReply(reply, plans.flat(), action.fees === true) }
   }
   if (type === 'QUOTE') {
@@ -276,11 +279,15 @@ export function planTurn(raw: unknown, context: AgentContext): Turn {
     if (!cls || !venue || !context.sessions.some(s => s.class === cls && s.venue === venue)) throw new Error('Unknown class or venue')
     const rows = plansFor(context, cls, venue)
     if (!rows.length) return { ...base, reply: '', handoff: 'MISSING_INFO' }
+    checkVenues(reply, [venue], [...new Set(context.sessions.map(s => s.venue))])
     return { ...base, quoted: { class: cls, venue }, reply: checkedReply(reply, rows, true) }
   }
   // Only text that reaches the customer may not claim success; full proposals send the server's summary.
   const own = () => checkedReply(reply)
-  if (type === 'NONE') return { ...base, reply: own() }
+  if (type === 'NONE') {
+    if (said !== undefined) checkStatedTimes(reply, [...context.sessions, ...context.bookings], said)
+    return { ...base, reply: own() }
+  }
   // The model's own friendly line may open a summary; every fact in the summary is rendered here, and the
   // summary asks for the yes itself.
   const lead = reply.length <= 200 && !/[?？]/.test(reply) && !statesFacts(reply) && !SOUNDS_DONE.test(reply) && !CLAIMS_SUCCESS.test(reply) ? [reply, ''] : []

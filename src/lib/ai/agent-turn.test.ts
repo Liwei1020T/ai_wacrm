@@ -163,3 +163,12 @@ it('checks quotes against the venue plan', () => {
   expect(quote('Hall A is RM120 a month').reply).toBe('Hall A is RM120 a month')
   expect(() => quote('Hall A is RM100 a month')).toThrow()
 })
+
+it('checks the times of a plain reply against the sessions and what was said', () => {
+  const plain = (reply: string, said = '') => () => planTurn(out({ type: 'NONE' }, { reply }), context, said)
+  expect(plain('Hall A class is 1pm to 3pm')).not.toThrow()
+  expect(plain('Hall A class starts at 4pm')).toThrow(/time no session has/)
+  expect(plain('Sure, we will call you at 4pm', 'Please call me after 4pm')).not.toThrow()
+  // Without `said` (older callers) the check is off.
+  expect(() => planTurn(out({ type: 'NONE' }, { reply: 'Hall A class starts at 4pm' }), context)).not.toThrow()
+})

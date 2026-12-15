@@ -25,6 +25,8 @@ export interface WorkerHealth {
   today: number
   dailyLimit: number | null
   lastAccepted: string | null
+  /** WAHA status of a session that has not been WORKING for a minute; sends are paused meanwhile. */
+  channelDown?: string | null
 }
 
 // The four conversation loops share a single throttle. A monitoring failure must never block a turn.
@@ -57,6 +59,7 @@ export function workerAlerts(h: WorkerHealth) {
   })
   if (stopped.length === Object.keys(LOOPS).length) alerts.push('No recent worker signal')
   else if (stopped.length) alerts.push('Check ' + stopped.map(key => LOOPS[key]).join(', '))
+  if (h.channelDown) alerts.push(`WhatsApp disconnected (${h.channelDown}), sending paused`)
   if (h.dispatchEnabled === false) alerts.push('Sending off')
   if (h.dailyLimit === 0) alerts.push('AI paused')
   else if (h.dailyLimit != null && h.today >= h.dailyLimit) alerts.push('Daily reply limit reached')

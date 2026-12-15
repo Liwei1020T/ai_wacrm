@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkAmounts, checkOffers as check, venueAt, readAmounts, readDates, readTimes, readWeekdays, statesFacts } from './reply-facts'
+import { checkAmounts, checkOffers as check, checkStatedTimes, checkVenuePrices, checkVenues, venueAt, readAmounts, readDates, readTimes, readWeekdays, statesFacts } from './reply-facts'
 
 const at = (time: string) => `2026-12-15T${time}:00+08:00` // a Tuesday
 const offer = (start: string, end: string, venue: string, day = at) => ({ startAt: day(start), endAt: day(end), venue })
@@ -91,4 +91,40 @@ it('reads an amount followed by a comma, but not part of a thousands figure', ()
   // A live quote "Single class is RM40, plus a one-time RM80 registration fee" was refused twice (14 December 2026).
   expect(readAmounts('Single class is RM40, plus a one-time RM80 registration fee.').map(a => a.value)).toEqual([40, 80])
   expect(readAmounts('RM1,200 a year')).toEqual([])
+})
+
+describe('venues that share words', () => {
+  const jambul = 'Bukit Jambul Sports Complex'
+  const all = [chk.venue, kota.venue, jambul]
+  it('counts only the words that name one venue', () => {
+    expect(venueAt('Bukit Jambul 那边', jambul, all)).toBe(5)
+    expect(venueAt('Bukit Jambul 那边', chk.venue, all)).toBe(-1)
+    expect(venueAt('在 Mertajam', chk.venue, all)).toBe(1)
+    expect(venueAt('Bukit 那边', jambul, all)).toBe(-1)
+    expect(venueAt('Bukit Jambul Sports Complex', jambul, all)).toBe(0)
+  })
+  it('refuses an offer or quote that names another venue', () => {
+    expect(() => check('CHK Arena 晚上7点到9点，或者 Bukit Jambul', [chk], '2026-12-13', all)).toThrow(/venue not offered/)
+    expect(() => check('CHK Arena, Bukit Mertajam 晚上7点到9点', [chk], '2026-12-13', all)).not.toThrow()
+    expect(() => checkVenues('Kota Permai is RM40', [kota.venue], all)).not.toThrow()
+    expect(() => checkVenues('Kota Permai is RM40, Jambul RM50', [kota.venue], all)).toThrow(/venue not offered/)
+  })
+  it('checks each price against the venue it follows', () => {
+    const rm = (amount: number) => [{ amount, currency: 'MYR', cycle: 'single class' }]
+    const venues = [{ venue: chk.venue, plans: rm(40) }, { venue: kota.venue, plans: rm(50) }]
+    expect(() => checkVenuePrices('CHK RM40 一堂；Kota Permai RM50 一堂', venues, all)).not.toThrow()
+    expect(() => checkVenuePrices('CHK RM50 一堂；Kota Permai RM40 一堂', venues, all)).toThrow(/price of another venue/)
+  })
+})
+
+describe('times in a plain reply', () => {
+  const sessions = [chk, fuza]
+  it.each(['CHK 每个星期二晚上7点到9点', 'Fuza 早上9点开始', 'Classes run 7-9pm', '大概一个小时左右，请准时到'])(
+    'accepts %s', text => expect(() => checkStatedTimes(text, sessions, '')).not.toThrow())
+  it('refuses a time no session has, unless the chat or knowledge gave it', () => {
+    expect(() => checkStatedTimes('CHK 晚上8点开始', sessions, '')).toThrow(/time no session has/)
+    expect(() => checkStatedTimes('Office opens at 10am', sessions, '')).toThrow(/time no session has/)
+    expect(() => checkStatedTimes('Office opens at 10am', sessions, 'Office hours: 10am to 6pm')).not.toThrow()
+    expect(() => checkStatedTimes('好的，8点我们会联系你', sessions, '我晚上8点后才方便')).not.toThrow()
+  })
 })

@@ -233,7 +233,8 @@ export type ContentType =
   | 'template'
   /** Customer tapped a reply button or list row on a message we sent. */
   | 'interactive';
-export type MessageStatus = 'sending' | 'sent' | 'delivered' | 'read' | 'failed';
+/** `unknown`: an AI reply whose send result is not confirmed; check the phone before sending again (migration 138). */
+export type MessageStatus = 'sending' | 'sent' | 'delivered' | 'read' | 'failed' | 'unknown';
 
 export interface Message {
   id: string;

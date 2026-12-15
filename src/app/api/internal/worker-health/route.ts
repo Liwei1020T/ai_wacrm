@@ -13,7 +13,7 @@ export async function GET(request: Request) {
   if (error || !data) return Response.json({ healthy: false }, { status: 503 })
   const healthy = data.deadLetterCount === 0 && data.unknownDeliveryCount === 0
     && data.oldestConversationSeconds < 300 && data.oldestSendSeconds < 300
-    && data.oldestCoachSendSeconds < 300
+    && data.oldestCoachSendSeconds < 300 && !(data.channelDownCount > 0)
   return Response.json({ healthy, ...data }, {
     status: healthy ? 200 : 503, headers: { 'Cache-Control': 'no-store' },
   })

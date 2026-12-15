@@ -258,11 +258,14 @@ async function answerTurn(db: SupabaseClient, generate: Generate, search: Knowle
       const searching = Date.now()
       const question = currentQuestion(messages)
       const knowledge = business !== full && !business.sessions.length ? [] : (await search(accountId, question)).map(row => row.content)
+      const said = [...messages.map(m => m.content), ...knowledge,
+        ...[...business.staffHistory ?? [], ...business.familyHistory ?? []].map(h => h.words ?? ''),
+        ...business.students.map(s => s.preferredTime ?? '')].join('\n')
       const input = { messages, ...receptionHints(business, question),
         business: modelBusiness(business, knowledge), ...(pictures.length && { images: pictures }) }
       turn = await runModel(db, generate, input, accountId, conversation_id, 'auto', signal,
         { start, revision: lease.p_message_revision, context: searching - start, search: Date.now() - searching },
-        output => checkReplyLanguage(question, planTurn(output, { accountId, ...business }), business))
+        output => checkReplyLanguage(question, planTurn(output, { accountId, ...business }, said), business))
     }
     signal.throwIfAborted()
   } catch (error) {

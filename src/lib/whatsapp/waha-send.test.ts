@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { createWahaTextSender } from './waha-send'
+import { createWahaStatusReader, createWahaTextSender } from './waha-send'
 
 const signal = new AbortController().signal
 
@@ -84,3 +84,19 @@ it.each([['another chat', '15551239999@c.us', 2000], ['the same chat', '15551230
     vi.restoreAllMocks()
     vi.doUnmock('node:timers/promises')
   })
+
+it('reads a session status, and reports UNREACHABLE when WAHA does not answer', async () => {
+  const request = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ name: 'default', status: 'WORKING' }))
+    .mockResolvedValueOnce(Response.json({ name: 'default', status: 'SCAN_QR_CODE' }))
+    .mockResolvedValueOnce(new Response(null, { status: 502 }))
+    .mockRejectedValueOnce(new Error('ECONNREFUSED'))
+  const status = createWahaStatusReader('http://waha:3000', 'test-key', request)
+  await expect(status('default')).resolves.toBe('WORKING')
+  await expect(status('default')).resolves.toBe('SCAN_QR_CODE')
+  await expect(status('default')).resolves.toBe('UNREACHABLE')
+  await expect(status('default')).resolves.toBe('UNREACHABLE')
+  const [url, init] = request.mock.calls[0]
+  expect(url).toEqual(new URL('http://waha:3000/api/sessions/default'))
+  expect(init?.method).toBeUndefined()
+})

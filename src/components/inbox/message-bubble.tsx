@@ -12,6 +12,7 @@ import {
   Check,
   CheckCheck,
   XCircle,
+  AlertTriangle,
   MapPin,
   LayoutTemplate,
   CornerDownLeft,
@@ -155,6 +156,13 @@ function StatusIcon({
       return <CheckCheck className="h-3 w-3 text-muted-foreground" />;
     case "read":
       return <CheckCheck className="h-3 w-3 text-blue-700" />;
+    case "unknown":
+      return (
+        <span className="inline-flex items-center gap-1 text-amber-700" title="Not confirmed as sent. Check the chat on the phone before sending again.">
+          <AlertTriangle className="h-3 w-3" aria-hidden />
+          <span>Not confirmed</span>
+        </span>
+      );
     case "failed":
       return (
         <span className="inline-flex" title={title ?? undefined}>
