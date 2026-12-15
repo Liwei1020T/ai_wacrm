@@ -288,7 +288,7 @@ export function SettingsPanel() {
             <input className={FIELD_CLASS} aria-describedby="coach-group-help" value={form.coach_group_chat_id ?? ''} placeholder="120363…@g.us"
               onChange={e => setForm({ ...form, coach_group_chat_id: e.target.value })} />
           </label>
-          <p id="coach-group-help" className={help}>Empty: each opted-in coach gets the notice.</p>
+          <p id="coach-group-help" className={help}>Group delivery needs a WAHA coach or shared connection and an allow-listed group ID. No individual assignment is required. Without a group, only opted-in coaches receive notices.</p>
         </div>
         {META_ENABLED && (
           <div className="grid gap-4 sm:grid-cols-2">

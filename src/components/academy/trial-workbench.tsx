@@ -13,7 +13,6 @@ import { scrollFade } from '@/lib/scroll-fade'
 const FILTERS = {
   all: 'All open',
   attendance: 'Awaiting result',
-  coach: 'Needs coach',
   reminder: 'Manual reminder',
   delivery: 'Delivery issues',
   history: 'History',
@@ -39,8 +38,8 @@ interface Task {
 
 const LABELS: Record<string, string> = {
   ATTENDANCE_PENDING: 'Record attendance',
-  COACH_NOTICE_SETUP: 'Coach notification not configured · contact the coach manually',
-  COACH_UNASSIGNED: 'Assign a coach',
+  COACH_NOTICE_SETUP: 'Check coach group setup and delivery',
+  COACH_UNASSIGNED: 'Coach assignment (legacy)',
   TRIAL_REMINDER_MANUAL: 'Remind by hand',
   NOTIFICATION_UNKNOWN: 'Coach delivery unknown',
   NOTIFICATION_FAILED: 'Coach notification failed',
@@ -169,9 +168,6 @@ function TaskRow({ task, canEdit, onSaved }: { task: Task; canEdit: boolean; onS
       <div className="flex flex-wrap items-center gap-1.5">
         {task.kind === 'COACH_NOTICE_SETUP' && !task.resolved_at && canEdit &&
           <Link href="/academy?tab=settings#coach-notices-title" className="underline">Notification settings</Link>}
-        {task.kind === 'COACH_UNASSIGNED' && !task.resolved_at && (
-          <Link href="/academy?tab=coach_assignments" className={buttonVariants({ variant: 'outline', size: 'sm' })}>Coach assignments</Link>
-        )}
         {task.kind === 'SESSION_CHANGED' && !task.resolved_at && (
           <Link href="/academy?tab=class_sessions" className={buttonVariants({ variant: 'outline', size: 'sm' })}>Open sessions</Link>
         )}

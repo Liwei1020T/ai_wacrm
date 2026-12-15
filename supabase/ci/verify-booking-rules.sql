@@ -37,8 +37,8 @@ begin
   if (select count(*) from public.trial_bookings where account_id = acc and status = 'CONFIRMED') <> 2 then
     raise exception 'Siblings are not independent';
   end if;
-  if (select count(*) from public.action_items where account_id = acc and kind = 'COACH_UNASSIGNED') <> 2 then
-    raise exception 'Booking without a coach raised no action';
+  if (select count(*) from public.action_items where account_id = acc and kind = 'COACH_NOTICE_SETUP') <> 2 then
+    raise exception 'Missing notification destination raised no setup action';
   end if;
   perform public.admin_change_booking(acc, u, booking, 1, 'CANCEL', null, 'family request');
   perform public.admin_create_booking(acc, u, ali, open_session, null);
