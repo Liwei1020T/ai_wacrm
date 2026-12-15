@@ -154,7 +154,7 @@ export function KnowledgeBasePanel() {
                     : (
                       <>
                         {t.reply && <p className="mt-1 whitespace-pre-wrap">{t.reply}</p>}
-                        {t.handoff && <p className="mt-1 text-amber-600 dark:text-amber-400">Would hand this chat to staff ({handoffReasonText(t.handoff)}).</p>}
+                        {t.handoff && <p className="mt-1 text-amber-700">Would hand this chat to staff ({handoffReasonText(t.handoff)}).</p>}
                       </>
                     )}
                 {t.status === 'DONE' && <Button size="sm" variant="ghost"

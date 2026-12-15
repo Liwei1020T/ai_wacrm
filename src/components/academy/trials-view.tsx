@@ -12,7 +12,7 @@ import { BOOKING_STATUSES } from '@/lib/academy/booking-filters'
 import { BookingPicker, type BookingCatalog } from './booking-picker'
 import { TrialWorkbench } from './trial-workbench'
 import { ActionButton, usePending } from './action-button'
-import { api, FIELD_CLASS, malaysiaTime, PANEL_CLASS, PANEL_HEADER_CLASS } from './api'
+import { api, FIELD_CLASS, malaysiaTime, PANEL_CLASS, PANEL_HEADER_CLASS, statusText } from './api'
 import { LoadError } from './notice'
 
 interface Booking {
@@ -38,8 +38,6 @@ const TONE: Record<string, string> = {
 const REMINDER_LABEL: Record<string, string> = {
   QUEUED: 'reminder queued', SENT: 'reminded', FAILED: 'reminder failed', SKIPPED: 'reminder skipped', MANUAL: 'remind by hand',
 }
-// CONFIRMED → Confirmed, NO_SHOW → No show
-const statusText = (value: string) => value.charAt(0) + value.slice(1).toLowerCase().replaceAll('_', ' ')
 const Status = ({ value }: { value: string }) =>
   <Badge variant="outline" className={TONE[value]}>{statusText(value)}</Badge>
 
@@ -250,12 +248,14 @@ export function TrialsView({ bookingId, openResult, task }: { bookingId?: string
         <div className="space-y-2 p-4">
         {data.notifications.length === 0 ? <p className={muted}>No notifications yet.</p> : data.notifications.map(n => (
           <details key={n.id} className="rounded-lg border border-border p-2 text-sm">
-            <summary className="cursor-pointer"><Status value={n.status} /> {n.event} · {n.coaches?.name ?? 'Coach group'} · {malaysiaTime(n.created_at)}</summary>
+            <summary className="cursor-pointer"><Status value={n.status} /> {statusText(n.event)} · {n.coaches?.name ?? 'Coach group'} · {malaysiaTime(n.created_at)}</summary>
             <pre className="mt-2 text-xs whitespace-pre-wrap">{n.body}</pre>
             {canEdit && (n.status === 'FAILED' || n.status === 'UNKNOWN') && (
               <ActionButton size="sm" variant="outline" onClick={async () => {
                 // UNKNOWN may already have been delivered: check the coach's chat first.
-                if (n.status === 'UNKNOWN' && !window.confirm('Check the coach did not already receive this. Send again?')) return
+                // FAILED can also have reached the coach before the error, so both ask first.
+                if (!window.confirm(n.status === 'UNKNOWN' ? 'Check the coach did not already receive this. Send again?'
+                  : 'Send this notice to the coach again?')) return
                 if (await api('/api/academy/actions', 'PATCH', { retryNotificationId: n.id })) await load()
               }}>Retry</ActionButton>
             )}

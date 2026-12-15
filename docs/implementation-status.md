@@ -641,3 +641,15 @@ From [the UX audit](ux-audit-2026-12-15.md), M2, M3, M6–M11 (M12, languages, w
 Owner decision: the UI ships in English only (audit item M12). Removed `messages/pt.json`, `es.json`, `ko.json` and the tests that only kept them in step with English (`messages.test.ts`, `es-context.test.ts`, `pt-context.test.tsx`). `src/i18n/request.ts`, `src/lib/i18n/translate.ts`, `getDateLocale` and the `@app-messages` alias in `next.config.ts` are fixed to English; `NEXT_PUBLIC_APP_LOCALE` is gone from the Dockerfile, `docker-compose.yml`, `.env.local.example`, the README and `docs/docker.md`. WhatsApp template languages (`es` etc. in the template manager) are unrelated and unchanged.
 
 - Gates: `npx tsc --noEmit` clean; `npx vitest run --exclude '**/._*'` 191 files / 2,092 tests (the 30 removed tests were the parity checks); eslint on `src/i18n`, `src/lib/i18n`, `next.config.ts` clean; `git diff --check` clean. Dev server: Inbox renders from `en.json`, and an API validation error comes back in English through `getT`. `next build` not run: it needs a copy without `._*` files, and `node_modules` is 27 GB (a symlinked copy is refused by Turbopack).
+
+## 2026-12-15 · Low-priority UX items (local, not deployed)
+
+From [the UX audit](ux-audit-2026-12-15.md), the "Low" list:
+
+- Sign-in pages: `name` and `autoComplete` on every field; known Supabase errors rewritten by `authErrorMessage` (`src/lib/auth/auth-error.ts`, with a test), e.g. "Email or password is incorrect.", and the invitation-trigger failure becomes "ask an admin for a new invite link"; error boxes are `role="alert"`; fields 40 px tall on phones; links styled as buttons instead of a button inside a link; the invitation-only page shows the logo. The 404 page's link is a primary button.
+- Booking and coach-notice statuses show as words (`statusText`, now in `academy/api.ts`) in the chat family panel and the notice list.
+- Removed leftover `dark:` classes and 600 text shades in Academy and Settings; the recording dot uses the destructive colour.
+- Deleting a contact note asks first; resending a FAILED coach notice asks too (it may have arrived). Deleted the unused `settings/ai-knowledge.tsx`.
+- AI settings show placeholder rows while loading.
+- Checked and left: the missing `motion-safe:` prefixes (a global reduced-motion rule in `globals.css` already stops all animation); the sidebar "flash" (the shell shows the auth loading screen first, so the stored width never mismatches); the pipeline stage delete (page hidden); `window.confirm` vs dialogs and the Timetable load order (larger, left for later).
+- Gates: `npx tsc --noEmit` clean; `npx vitest run --exclude '**/._*'` 192 files / 2,094 tests; eslint on changed files clean; `git diff --check` clean. Dev server at 375 px: wrong login shows "Email or password is incorrect." in an alert, fields 40 px with autocomplete; signup has no nested link/button; 404 shows a primary button. The logo image does not load on the dev server only (it does on the deployed site).

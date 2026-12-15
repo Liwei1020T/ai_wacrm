@@ -702,6 +702,7 @@
       "toastNoteAdded": "Note added",
       "toastNoteDeleteFailed": "Failed to delete note",
       "toastNoteDeleted": "Note deleted",
+      "confirmDeleteNote": "Delete this note? This cannot be undone.",
       "toastCustomFieldsSaved": "Custom fields saved",
       "toastCustomFieldsFailed": "Failed to save custom fields",
       "toastTemplateSent": "Template \"{name}\" sent",

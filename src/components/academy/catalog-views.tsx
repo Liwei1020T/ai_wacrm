@@ -185,7 +185,7 @@ function WeekTimetable() {
                       <span className="block">{data.classes.get(row.class_type_id) ?? 'Unknown class'}</span>
                       {coachesOf(row.id).length
                         ? <span className="block text-muted-foreground">{coachesOf(row.id).map(a => coachNames.get(a.coach_id) ?? 'Unknown coach').join(', ')}</span>
-                        : <span className="block text-amber-700 dark:text-amber-300">No coach</span>}
+                        : <span className="block text-amber-700">No coach</span>}
                       {!row.trial_available && <span className="block text-muted-foreground">No trials</span>}
                       {canEdit && <span className="sr-only">Change coaches</span>}
                     </button>

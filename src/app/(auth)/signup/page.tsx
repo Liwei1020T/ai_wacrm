@@ -4,8 +4,9 @@ import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { authErrorMessage } from "@/lib/auth/auth-error";
 import { createClient } from "@/lib/supabase/client";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -92,7 +93,7 @@ function SignupPageInner() {
     });
 
     if (error) {
-      setError(error.message);
+      setError(authErrorMessage(error));
       setLoading(false);
       return;
     }
@@ -107,6 +108,7 @@ function SignupPageInner() {
       <div className="flex min-h-dvh items-center justify-center bg-background px-4">
         <Card className="w-full max-w-md border-border bg-card">
           <CardHeader className="justify-items-center text-center">
+            <ArtSportLogo />
             <CardTitle className="text-xl text-foreground">
               {t("inviteOnlyTitle")}
             </CardTitle>
@@ -115,10 +117,8 @@ function SignupPageInner() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <Link href="/login">
-              <Button variant="outline" className="w-full">
-                {t("backToSignIn")}
-              </Button>
+            <Link href="/login" className={buttonVariants({ variant: "outline", className: "w-full" })}>
+              {t("backToSignIn")}
             </Link>
           </CardContent>
         </Card>
@@ -153,13 +153,9 @@ function SignupPageInner() {
                   ? `/login?invite=${encodeURIComponent(inviteToken)}`
                   : "/login"
               }
+              className={buttonVariants({ variant: "outline", className: "w-full border-border text-muted-foreground hover:bg-muted hover:text-foreground" })}
             >
-              <Button
-                variant="outline"
-                className="w-full border-border text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                {t("backToSignIn")}
-              </Button>
+              {t("backToSignIn")}
             </Link>
           </CardContent>
         </Card>
@@ -188,7 +184,7 @@ function SignupPageInner() {
         <CardContent>
           <form onSubmit={handleSignup} className="flex flex-col gap-4">
             {error && (
-              <div className="rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-700">
+              <div role="alert" className="rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-700">
                 {error}
               </div>
             )}
@@ -199,12 +195,14 @@ function SignupPageInner() {
               </Label>
               <Input
                 id="fullName"
+                name="fullName"
+                autoComplete="name"
                 type="text"
                 placeholder={t("fullNamePlaceholder")}
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 required
-                className="border-input bg-card text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
+                className="max-sm:h-10 border-input bg-card text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
               />
             </div>
 
@@ -214,12 +212,14 @@ function SignupPageInner() {
               </Label>
               <Input
                 id="email"
+                name="email"
+                autoComplete="email"
                 type="email"
                 placeholder={t("emailPlaceholder")}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
-                className="border-input bg-card text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
+                className="max-sm:h-10 border-input bg-card text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
               />
             </div>
 
@@ -229,12 +229,14 @@ function SignupPageInner() {
               </Label>
               <Input
                 id="password"
+                name="password"
+                autoComplete="new-password"
                 type="password"
                 placeholder={t("passwordPlaceholder")}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
-                className="border-input bg-card text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
+                className="max-sm:h-10 border-input bg-card text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
               />
             </div>
 
@@ -244,12 +246,14 @@ function SignupPageInner() {
               </Label>
               <Input
                 id="confirmPassword"
+                name="confirmPassword"
+                autoComplete="new-password"
                 type="password"
                 placeholder={t("confirmPasswordPlaceholder")}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 required
-                className="border-input bg-card text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
+                className="max-sm:h-10 border-input bg-card text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
               />
             </div>
 

@@ -7,7 +7,7 @@ import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { BookingPicker, type BookingCatalog } from '@/components/academy/booking-picker'
-import { api, FIELD_CLASS, malaysiaTime } from '@/components/academy/api'
+import { api, FIELD_CLASS, malaysiaTime, statusText } from '@/components/academy/api'
 import { ActionButton, usePending } from '@/components/academy/action-button'
 
 type Student = {
@@ -65,7 +65,7 @@ function Family({ contactId, canBook, close }: { contactId: string; canBook: boo
       <p className="font-medium">{s.name} · {s.age}{s.enrolled && ' · Enrolled'}</p>
       {(s.preferred_area || s.preferred_time) && <p className="break-words text-muted-foreground">
         Preferences · {[s.preferred_area, s.preferred_time].filter(Boolean).join(' · ')}</p>}
-      {s.trial_bookings.map(b => <Link key={b.id} className="block underline" href={'/trials?booking=' + b.id + '#bookings'}>{b.reference} · {b.status}</Link>)}
+      {s.trial_bookings.map(b => <Link key={b.id} className="block underline" href={'/trials?booking=' + b.id + '#bookings'}>{b.reference} · {statusText(b.status)}</Link>)}
       {canBook && !s.enrolled && !s.trial_bookings.some(b => ['CONFIRMED', 'COMPLETED'].includes(b.status)) &&
         (selected !== s.id ? <Button variant="outline" disabled={pending} onClick={() => {
           setSelected(s.id); setSession(''); setReason('')

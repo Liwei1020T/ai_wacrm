@@ -901,7 +901,7 @@ export function WhatsAppConfig() {
                     {t('mirrorInboundDesc')}
                   </p>
                   {!mirrorMedia && (
-                    <p className="mt-1 text-xs text-amber-600 dark:text-amber-500">
+                    <p className="mt-1 text-xs text-amber-700">
                       {t('mirrorInboundOffWarning')}
                     </p>
                   )}

@@ -13,7 +13,7 @@ export function ErrorView({ retry }: { retry?: () => void }) {
       <p className="max-w-sm text-sm text-muted-foreground">{t(retry ? "errorBody" : "notFoundBody")}</p>
       <div className="flex gap-2">
         {retry && <Button onClick={retry}>{t("retry")}</Button>}
-        <Link href="/dashboard" className={buttonVariants({ variant: "outline" })}>
+        <Link href="/dashboard" className={buttonVariants({ variant: retry ? "outline" : "default" })}>
           {t("home")}
         </Link>
       </div>

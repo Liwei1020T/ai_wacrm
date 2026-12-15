@@ -206,7 +206,11 @@ export function SettingsPanel() {
   const [models, setModels] = useState<string[]>([])
   useEffect(() => { void api<{ models: string[] }>('/api/academy/models').then(d => d && setModels(d.models)) }, [])
   if (failed) return <p role="alert">Settings unavailable. <Button onClick={() => setRetry(n => n + 1)}>Retry</Button></p>
-  if (!form || !saved) return <p role="status" className={muted}>Loading…</p>
+  if (!form || !saved) return (
+    <div role="status" aria-label="Loading AI settings" className="max-w-2xl space-y-3 rounded-lg border border-border p-4">
+      {[0, 1, 2, 3].map(i => <div key={i} className="h-9 rounded bg-muted motion-safe:animate-pulse" />)}
+    </div>
+  )
   const primary = form.agent_model || DEFAULT_REPLY_MODEL
   const duplicate = form.fallback_model === primary
   const save = (section: Section) => runSave(async () => {

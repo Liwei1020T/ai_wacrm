@@ -40,4 +40,6 @@ export const malaysiaDay = (when: string | number | Date) => malaysiaDayKey.form
 const malaysiaHm = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 /** HH:mm in Kuala Lumpur. */
 export const malaysiaHourMinute = (iso: string) => malaysiaHm.format(new Date(iso))
+/** CONFIRMED → Confirmed, NO_SHOW → No show */
+export const statusText = (value: string) => value.charAt(0) + value.slice(1).toLowerCase().replaceAll('_', ' ')
 export const RINGGIT = new Intl.NumberFormat('en-MY', { style: 'currency', currency: 'MYR' })
