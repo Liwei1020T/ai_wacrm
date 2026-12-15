@@ -11,7 +11,7 @@ import { ENTITIES, toMalaysiaInput, type EntityName, type Field } from '@/lib/ac
 import { toast } from 'sonner'
 import { missingInfo } from '@/lib/academy/views'
 import { ActionButton } from './action-button'
-import { api, FIELD_CLASS, malaysiaTime } from './api'
+import { api, FIELD_CLASS, malaysiaTime, RINGGIT } from './api'
 import { BookingPicker, type BookingCatalog } from './booking-picker'
 import { Notice } from './notice'
 
@@ -42,7 +42,6 @@ function show(field: Field, value: unknown, options: Options): string {
   return String(value)
 }
 
-const RINGGIT = new Intl.NumberFormat('en-MY', { style: 'currency', currency: 'MYR' })
 const NUMERIC = new Set(['number', 'money'])
 const sortKey = (field: Field, row: Row, options: Options) =>
   NUMERIC.has(field.type) ? Number(row[field.name] ?? -Infinity)

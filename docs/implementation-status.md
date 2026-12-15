@@ -611,3 +611,14 @@ Owner asked to deploy. Docker Desktop was not running and every `artsport-v4` co
 - Started the other services (wacrm after api-gw, whose network it shares), then recreated the worker with the compose files: new image, stop timeout 60 s, healthy, no restarts or log lines, all five loops pulsing with dispatch on. Login page 200. The web image was not rebuilt (unchanged code paths). No WhatsApp message sent; no customer traffic since start, so `cached_tokens` on a live turn is not yet observed.
 
 Rollback: `docker tag artsport-v4-conversation-worker:pre-20261215 artsport-v4-conversation-worker:latest`, then `up -d --no-deps --no-build conversation-worker`. 134 can stay.
+
+## 2026-12-15 · UX fixes from the audit (local, not deployed)
+
+From [the UX audit](ux-audit-2026-12-15.md), items H2–H5, M1, M4, M5:
+
+- Trials: Update starts on Reschedule for a future booking (was Cancel) and on Completed for a past one; Cancel and No show ask first.
+- Load failures no longer look empty: the Inbox thread shows "Could not load messages" with Retry; Contacts shows the failure with Retry in the table instead of "No contacts yet".
+- Inbox filters: With staff, Open, Pending and Closed moved into a Status menu; on desktop the row wraps so every filter shows, phones keep the one-row scroll.
+- Pipelines, Broadcasts, Automations and Flows return 404 unless `ARTSPORT_UPSTREAM_SENDERS=true` (per-request layout gate; deployed value is `false`). Removed the unused dashboard cards that linked there. The Settings rail already hid Templates, Deals and API keys.
+- Kuala Lumpur time for message times, day separators and the activity feed fallback (`malaysiaDay`, `malaysiaHourMinute` in `academy/api.ts`); one `RINGGIT` formatter for Academy pricing; `formatCurrency` uses `en-MY`.
+- Gates: `npx tsc --noEmit` clean; `npx vitest run --exclude '**/._*'` 194 files / 2,122 tests passed (with `._*` included, 61 AppleDouble files fail to load, unrelated); eslint on the changed files clean. Browser (dev server with public env only, test account): status menu, wrapped row at 1440, one-row scroll at 375, 404 on `/pipelines` and `/broadcasts/new`, Contacts failure row via a simulated 500. Not exercised in the browser: the message-load error and the Trials Update form (the test account has no chats or bookings, and booking APIs need the service key).

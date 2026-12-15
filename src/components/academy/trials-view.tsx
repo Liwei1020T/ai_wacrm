@@ -182,7 +182,7 @@ export function TrialsView({ bookingId, openResult, task }: { bookingId?: string
                     </TableCell>
                     <TableCell className="text-right">
                       {canEdit && b.status === 'CONFIRMED' && (
-                        <Button size="sm" variant="ghost" onClick={() => setChange({ booking: b, action: startOf(b) <= Date.now() ? 'COMPLETE' : 'CANCEL', sessionId: '', reason: '' })}>Update</Button>
+                        <Button size="sm" variant="ghost" onClick={() => setChange({ booking: b, action: startOf(b) <= Date.now() ? 'COMPLETE' : 'RESCHEDULE', sessionId: '', reason: '' })}>Update</Button>
                       )}
                     </TableCell>
                   </TableRow>
@@ -201,6 +201,9 @@ export function TrialsView({ bookingId, openResult, task }: { bookingId?: string
         {change && (
           <form aria-label="Update booking" className="grid gap-2 rounded-lg border border-primary p-3 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" onSubmit={async e => {
             e.preventDefault()
+            // Cancel and no-show notify people and cannot be undone here.
+            const verb = change.action === 'CANCEL' ? 'Cancel' : change.action === 'NO_SHOW' ? 'Mark as no show' : null
+            if (verb && !window.confirm(`${verb} ${change.booking.reference}? This cannot be undone.`)) return
             void runChange(async () => {
               const done = await api(`/api/bookings/${change.booking.id}`, 'PATCH', {
                 action: change.action, sessionId: change.sessionId, reason: change.reason, expectedRevision: change.booking.revision,

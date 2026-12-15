@@ -22,7 +22,7 @@ import {
   Copy,
   type LucideIcon,
 } from "lucide-react";
-import { format } from "date-fns";
+import { malaysiaHourMinute } from "@/components/academy/api";
 import { ReplyQuote } from "./reply-quote";
 import { MessageReactions } from "./message-reactions";
 import { LinkifyText } from "@/lib/inbox/linkify-text";
@@ -395,7 +395,7 @@ export function MessageBubble({
   const t = useTranslations("Inbox.bubble");
 
   const isAgent = message.sender_type === "agent" || message.sender_type === "bot";
-  const time = format(new Date(message.created_at), "HH:mm");
+  const time = malaysiaHourMinute(message.created_at);
   const failure = isAgent ? failureReason(message) : null;
 
   // Row alignment + width cap are owned by <MessageActions> so its hover

@@ -33,3 +33,11 @@ const malaysiaClock = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Kuala_Lumpur', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit',
 })
 export const malaysiaTime = (iso: string) => malaysiaClock.format(new Date(iso))
+// Business dates and clock times are Kuala Lumpur's, whatever the computer's time zone is.
+const malaysiaDayKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur' })
+/** YYYY-MM-DD in Kuala Lumpur. */
+export const malaysiaDay = (when: string | number | Date) => malaysiaDayKey.format(new Date(when))
+const malaysiaHm = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+/** HH:mm in Kuala Lumpur. */
+export const malaysiaHourMinute = (iso: string) => malaysiaHm.format(new Date(iso))
+export const RINGGIT = new Intl.NumberFormat('en-MY', { style: 'currency', currency: 'MYR' })

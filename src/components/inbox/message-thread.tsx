@@ -28,7 +28,8 @@ import {
   PanelRightOpen,
   PanelRightClose,
 } from "lucide-react";
-import { format, isToday, isYesterday, differenceInHours } from "date-fns";
+import { differenceInHours } from "date-fns";
+import { malaysiaDay } from "@/components/academy/api";
 import { useLocale, useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -133,10 +134,10 @@ interface MessageThreadProps {
 }
 
 function formatDateSeparator(dateStr: string, t: ReturnType<typeof useTranslations>, locale: string): string {
-  const date = new Date(dateStr);
-  if (isToday(date)) return t("today");
-  if (isYesterday(date)) return t("yesterday");
-  return date.toLocaleDateString(locale, { month: "long", day: "numeric", year: "numeric" });
+  const day = malaysiaDay(dateStr);
+  if (day === malaysiaDay(Date.now())) return t("today");
+  if (day === malaysiaDay(Date.now() - 86_400_000)) return t("yesterday"); // Malaysia has no DST
+  return new Date(dateStr).toLocaleDateString(locale, { month: "long", day: "numeric", year: "numeric", timeZone: "Asia/Kuala_Lumpur" });
 }
 
 function groupMessagesByDate(messages: Message[]) {
@@ -144,7 +145,7 @@ function groupMessagesByDate(messages: Message[]) {
   let currentDate = "";
 
   for (const msg of messages) {
-    const day = format(new Date(msg.created_at), "yyyy-MM-dd");
+    const day = malaysiaDay(msg.created_at);
     if (day !== currentDate) {
       currentDate = day;
       groups.push({ date: msg.created_at, messages: [msg] });
@@ -189,6 +190,8 @@ export function MessageThread({
   const { user } = useAuth();
   const { getPresence, getRow, now } = usePresence();
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [retry, setRetry] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
   const scrollAnchorRef = useRef<{ scrollHeight: number; scrollTop: number } | null>(null);
   const [olderPages, setOlderPages] = useState<{
@@ -389,6 +392,7 @@ export function MessageThread({
 
       if (cancelled) return;
 
+      setLoadError(!!error);
       if (error) {
         console.error("Failed to fetch messages:", error);
       } else {
@@ -410,7 +414,7 @@ export function MessageThread({
     // the realtime channel reconnects or the tab regains focus —
     // realtime is best-effort and any message events sent while the WS
     // was disconnected or throttled are otherwise lost.
-  }, [conversationId, resyncToken]);
+  }, [conversationId, resyncToken, retry]);
 
   const loadOlderMessages = useCallback(async () => {
     const oldest = messages.find((m) => !isTempMessage(m));
@@ -1228,6 +1232,11 @@ export function MessageThread({
         {loading ? (
           <div className="flex items-center justify-center py-12">
             <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+          </div>
+        ) : loadError && messages.length === 0 ? (
+          <div role="alert" className="flex flex-col items-center justify-center gap-2 py-12 text-sm text-destructive">
+            Could not load messages. The chat may not be empty.
+            <Button size="sm" variant="outline" onClick={() => setRetry((n) => n + 1)}>Retry</Button>
           </div>
         ) : messages.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-12">

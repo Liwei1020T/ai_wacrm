@@ -370,6 +370,7 @@
       "filterOpen": "Open",
       "filterPending": "Pending",
       "filterClosed": "Closed",
+      "filterStatus": "Status",
       "tags": "Tags",
       "company": "Company",
       "allCompanies": "All companies",

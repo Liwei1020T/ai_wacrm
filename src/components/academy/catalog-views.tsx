@@ -10,7 +10,7 @@ import { useTableRefresh } from '@/hooks/use-table-refresh'
 import { clock, groupPrices, weekOf, type PriceLine, type PriceRow, type ScheduleRow } from '@/lib/academy/views'
 import { cn } from '@/lib/utils'
 import { ActionButton } from './action-button'
-import { api, FIELD_CLASS } from './api'
+import { api, FIELD_CLASS, RINGGIT } from './api'
 import { EntityPanel } from './entity-panel'
 
 type Named = { id: string; name: string }
@@ -71,7 +71,7 @@ function PriceGroups() {
   const save = async (line: PriceLine) => {
     const amount = Number(editing?.value)
     if (!editing?.value.trim() || !Number.isFinite(amount) || amount < 0) return void toast.error('Enter an amount')
-    if (line.ids.length > 1 && !window.confirm(`Change this price to RM${amount} in ${line.ids.length} places? The AI quotes it from the next message.`)) return
+    if (line.ids.length > 1 && !window.confirm(`Change this price to ${RINGGIT.format(amount)} in ${line.ids.length} places? The AI quotes it from the next message.`)) return
     if (await api('/api/academy/pricing_plans', 'PATCH', { ids: line.ids, amount })) {
       toast.success('Price saved')
       setEditing(null)
@@ -108,11 +108,11 @@ function PriceGroups() {
                             <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
                           </form>
                         ) : canEdit ? (
-                          <button type="button" aria-label={`Change RM${line.amount} for ${line.cycle}`} onClick={() => setEditing({ key: `${index}:${line.key}`, value: String(line.amount) })}
+                          <button type="button" aria-label={`Change ${RINGGIT.format(line.amount)} for ${line.cycle}`} onClick={() => setEditing({ key: `${index}:${line.key}`, value: String(line.amount) })}
                             className="shrink-0 rounded-md px-2 py-1 tabular-nums underline decoration-dotted underline-offset-4 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                            RM{line.amount}
+                            {RINGGIT.format(line.amount)}
                           </button>
-                        ) : <span className="shrink-0 tabular-nums">RM{line.amount}</span>}
+                        ) : <span className="shrink-0 tabular-nums">{RINGGIT.format(line.amount)}</span>}
                       </li>
                     ))}
                   </ul>

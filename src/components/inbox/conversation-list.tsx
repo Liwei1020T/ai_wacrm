@@ -314,6 +314,7 @@ export function ConversationList({
   );
 
   const activeFilter = FILTER_GROUPS.flat().find((o) => o.value === filter);
+  const statusFilter = FILTER_GROUPS[FILTER_GROUPS.length - 1].find((o) => o.value === filter);
 
   return (
     // w-full on mobile so the list occupies the whole viewport when it's
@@ -333,14 +334,15 @@ export function ConversationList({
           />
         </div>
 
-        {/* One row that scrolls sideways; a fade on each side shows there is more that way. */}
+        {/* Phones: one row that scrolls sideways, with a fade where there is more. Desktop: wraps so every filter shows. */}
         <div
           // A mouse wheel only moves up and down, so turn that into sideways movement.
           onWheel={(e) => { if (!e.deltaX) e.currentTarget.scrollLeft += e.deltaY; }}
           onScroll={scrollFade.onScroll}
-          className={cn("-mx-3 flex items-center gap-1 overflow-x-auto py-0.5 pl-3 pr-6", scrollFade.className)}
+          className={cn("-mx-3 flex items-center gap-1 overflow-x-auto py-0.5 pl-3 pr-6 lg:flex-wrap lg:gap-y-1.5 lg:overflow-visible lg:[mask-image:none]", scrollFade.className)}
         >
-          {FILTER_GROUPS.map((group, index) => (
+          {/* The last group (where a chat stands) sits in a menu so the row fits a 320px list. */}
+          {FILTER_GROUPS.slice(0, -1).map((group, index) => (
             <Fragment key={group[0].value}>
               {index > 0 && <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border" />}
               {group
@@ -377,6 +379,34 @@ export function ConversationList({
                 })}
             </Fragment>
           ))}
+
+          <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border" />
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              className={cn(
+                "inline-flex h-8 max-sm:min-h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2.5 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                statusFilter ? "border-primary bg-primary text-primary-foreground" : "border-border text-foreground hover:bg-muted",
+              )}
+            >
+              {statusFilter ? `${statusFilter.label} ${loadError || loading ? "—" : counts.get(statusFilter.value) ?? 0}` : t("filterStatus")}
+              <ChevronDown className="h-3 w-3 shrink-0" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-48 border-border bg-popover">
+              {FILTER_GROUPS[FILTER_GROUPS.length - 1].map((option) => (
+                <DropdownMenuCheckboxItem
+                  key={option.value}
+                  checked={filter === option.value}
+                  onCheckedChange={(checked) => setFilter(checked ? option.value : "all")}
+                  className="text-sm text-popover-foreground"
+                >
+                  <span className="flex w-full justify-between gap-2">
+                    {option.label}
+                    <span className="tabular-nums text-muted-foreground">{loadError || loading ? "—" : counts.get(option.value) ?? 0}</span>
+                  </span>
+                </DropdownMenuCheckboxItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
 
           {(tags.length > 0 || companies.length > 0) && <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border" />}
 

@@ -82,6 +82,7 @@ export default function ContactsPage() {
 
   const [contacts, setContacts] = useState<ContactWithTags[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
   const [totalCount, setTotalCount] = useState(0);
@@ -158,6 +159,7 @@ export default function ContactsPage() {
       if (seq !== fetchSeq.current) return; // superseded by a newer fetch
       if (error) {
         toast.error(t('toastFailedLoad'));
+        setLoadFailed(true);
         setLoading(false);
         return;
       }
@@ -186,6 +188,7 @@ export default function ContactsPage() {
       }
       if (error) {
         toast.error(t('toastFailedLoad'));
+        setLoadFailed(true);
         setLoading(false);
         return;
       }
@@ -193,6 +196,7 @@ export default function ContactsPage() {
       count = exactCount ?? 0;
     }
 
+    setLoadFailed(false);
     setTotalCount(count);
 
     const boundedPage = pageAfterShrink(page, count, PAGE_SIZE, countIsExact);
@@ -581,6 +585,13 @@ export default function ContactsPage() {
                     <Loader2 className="size-6 animate-spin text-primary" />
                     <p className="text-sm text-muted-foreground">{t('loading')}</p>
                   </div>
+                </TableCell>
+              </TableRow>
+            ) : loadFailed ? (
+              <TableRow className="border-border">
+                <TableCell colSpan={7} role="alert" className="py-12 text-center text-sm text-destructive">
+                  {t('toastFailedLoad')}.
+                  <Button size="sm" variant="outline" className="ml-2" onClick={() => void fetchContacts()}>Retry</Button>
                 </TableCell>
               </TableRow>
             ) : contacts.length === 0 ? (
