@@ -1,37 +1,8 @@
 // ============================================================
-// Shared types for the AI reply assistant (bring-your-own-key).
-//
-// One small provider-agnostic surface so the inbox draft route and the
-// inbound auto-reply bot both talk to `generateReply` without caring
-// whether the account is on OpenAI or Anthropic.
+// Shared types for usage logging, embeddings and the reply worker.
 // ============================================================
 
 export type AiProvider = 'openai' | 'anthropic' | 'openai_compatible'
-
-/**
- * Account AI setup, decrypted and ready to use. Produced by
- * `loadAiConfig` — `apiKey` is the plaintext BYO provider key
- * (stored AES-256-GCM-encrypted at rest).
- */
-export interface AiConfig {
-  provider: AiProvider
-  model: string
-  /** Base URL for OpenAI-compatible providers; null for native providers. */
-  baseUrl: string | null
-  apiKey: string
-  systemPrompt: string | null
-  isActive: boolean
-  autoReplyEnabled: boolean
-  autoReplyMaxPerConversation: number
-  /** Where auto-reply hands a conversation off when the model bails: an
-   *  agent's `auth.users.id`, or null to leave it unassigned (drop into
-   *  the shared queue). */
-  handoffAgentId: string | null
-  /** Optional OpenAI-compatible key for embeddings. When set, the
-   *  knowledge base is embedded and semantic retrieval turns on; when
-   *  null, retrieval falls back to lexical full-text search. */
-  embeddingsApiKey: string | null
-}
 
 /** A single conversation turn in the shape both providers accept. */
 export interface ChatMessage {
@@ -48,22 +19,6 @@ export interface AiUsage {
   promptTokens: number
   completionTokens: number
   totalTokens: number
-}
-
-/** Raw text + usage a provider adapter returns before handoff parsing. */
-export interface ProviderResult {
-  text: string
-  usage: AiUsage | null
-}
-
-/** Outcome of a generation call. */
-export interface GenerateResult {
-  /** The reply text, with any handoff sentinel stripped. */
-  text: string
-  /** True when the model asked to hand off to a human (auto-reply mode). */
-  handoff: boolean
-  /** Provider token usage for this call, or null when unavailable. */
-  usage: AiUsage | null
 }
 
 /**

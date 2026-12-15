@@ -1,6 +1,34 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { AiProvider, AiUsage } from './types'
 
+interface AgentAttempt {
+  account_id: string
+  conversation_id: string | null
+  revision?: number
+  test_question_id?: string
+  purpose: 'auto' | 'draft' | 'test' | 'voice'
+  result: string
+  elapsed_ms: number
+  context_ms?: number
+  search_ms?: number
+  model_ms?: number
+  requested_model: string
+  reported_model?: string
+  tokens?: number
+  cached_tokens?: number
+  policy: string
+}
+
+/** Best effort. Never delay a reply or put message content into diagnostics. */
+export async function logAgentAttempt(db: SupabaseClient, attempt: AgentAttempt) {
+  try {
+    const { error } = await db.from('agent_attempts').insert({ ...attempt, provider: 'opencode-go' })
+    if (error) console.warn('Agent metrics unavailable')
+  } catch {
+    console.warn('Agent metrics unavailable')
+  }
+}
+
 export interface LogAiUsageArgs {
   accountId: string
   /** Null for a draft not tied to one thread, or when the row was
@@ -43,9 +71,9 @@ export async function logAiUsage(
       total_tokens: args.usage.totalTokens,
     })
     if (error) {
-      console.error('[ai usage] log insert failed:', error)
+      console.error('[ai usage] log insert failed')
     }
-  } catch (err) {
-    console.error('[ai usage] log insert threw:', err)
+  } catch {
+    console.error('[ai usage] log insert threw')
   }
 }

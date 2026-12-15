@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 
-const state = vi.hoisted(() => ({ answer: {} as Record<string, unknown>, calls: [] as [string, ...unknown[]][] }))
+const state = vi.hoisted(() => ({ calls: [] as [string, ...unknown[]][] }))
 vi.mock('@/lib/auth/account', () => ({
   requireRole: async () => ({
     accountId: 'acc', userId: 'u',
@@ -14,35 +14,13 @@ vi.mock('@/lib/ai/admin-client', () => ({
   supabaseAdmin: () => ({
     from: () => ({
       insert: (row: unknown) => { state.calls.push(['insert', row]); return { select: () => ({ single: async () => ({ data: { id: 'job' }, error: null }) }) } },
-      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: state.answer }) }) }),
-      delete: () => ({ eq: async (...args: unknown[]) => { state.calls.push(['delete', ...args]); return {} } }),
     }),
   }),
 }))
 
 import { POST } from './route'
 
-beforeEach(() => { vi.useFakeTimers(); state.calls = [] })
-afterEach(() => { vi.useRealTimers() })
-
-async function draft() {
-  const response = POST(new Request('http://x/api/ai/draft', { method: 'POST', body: JSON.stringify({ conversation_id: 'chat' }) }))
-  await vi.advanceTimersByTimeAsync(60_000)
-  return response
-}
-
-it.each([
-  [{ status: 'DONE', reply: 'Hello!', handoff: null }, 200, { draft: 'Hello!' }],
-  [{ status: 'DONE', reply: null, handoff: 'COMPLAINT' }, 422, { code: 'handoff' }],
-  [{ status: 'FAILED', reply: null, handoff: null }, 502, { code: 'draft_failed' }],
-  [{ status: 'PENDING', reply: null, handoff: null }, 504, { code: 'draft_timeout' }],
-])('queues a draft for the worker and clears it after: %o', async (answer, status, body) => {
-  state.answer = answer
-  const response = await draft()
-  expect(response.status).toBe(status)
-  expect(await response.json()).toMatchObject(body)
-  expect(state.calls).toEqual([['insert', { account_id: 'acc', created_by: 'u', question: 'Inbox draft', conversation_id: 'chat' }], ['delete', 'id', 'job']])
-})
+beforeEach(() => { state.calls = [] })
 
 it('issues a versioned job without blocking or deleting the pending draft', async () => {
   const response = await POST(new Request('http://x/api/ai/draft', {

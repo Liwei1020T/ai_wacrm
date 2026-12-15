@@ -54,12 +54,15 @@ describe('test question worker', () => {
     expect(finish()).toMatchObject({ p_reply: 'Bring a racket.' })
   })
 
-  it('marks the question failed when both attempts fail', async () => {
+  it('marks the question failed when both answers are refused, and does not repeat a failed request', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    const generate = vi.fn(async () => { throw new Error('timeout') })
-    await answerNextTestQuestion(db, generate)
-    expect(generate).toHaveBeenCalledTimes(2)
+    const refused = vi.fn(async () => ({ unexpected: true }))
+    await answerNextTestQuestion(db, refused)
+    expect(refused).toHaveBeenCalledTimes(2)
     expect(finish()).toMatchObject({ p_reply: null, p_handoff: null })
+    const failing = vi.fn(async () => { throw new Error('timeout') })
+    await answerNextTestQuestion(db, failing)
+    expect(failing).toHaveBeenCalledTimes(1)
   })
 
   it('drafts an Inbox reply from that chat, telling the model a person will send it', async () => {
@@ -82,6 +85,23 @@ describe('test question worker', () => {
     await answerNextTestQuestion(db, generate)
     expect(generate).not.toHaveBeenCalled()
     expect(finish()).toMatchObject({ p_id: 'q3', p_reply: null, p_handoff: null })
+  })
+
+  it('rejects a transactional Inbox draft before counting success and asks for a staff reply once', async () => {
+    answers.claim_ai_task = { data: { id: 'q4', account_id: 'acc', question: 'Inbox draft', conversation_id: 'chat' } }
+    answers.get_agent_context = { data: context }
+    vi.mocked(buildConversationContext).mockResolvedValue([{ role: 'user', content: 'Can we book?' }])
+    const generate = vi.fn()
+      .mockResolvedValueOnce({ reply: 'How old is the student?', intent: 'TRIAL', language: 'en', action: { type: 'PROPOSE_BOOKING' } })
+      .mockResolvedValueOnce({ reply: 'What day works for you?', intent: 'TRIAL', language: 'en', action: { type: 'NONE' } })
+    const insert = vi.fn().mockResolvedValue({})
+    const query = { select: () => query, eq: () => query, maybeSingle: async () => ({ data: null }), insert }
+    await answerNextTestQuestion({ rpc, from: () => query } as never, generate, async () => [])
+    expect(insert.mock.calls.map(([attempt]) => attempt.result)).toEqual([
+      'rejected: Draft cannot propose a transaction', 'returned',
+    ])
+    expect(finish()).toMatchObject({ p_reply: 'What day works for you?' })
+    expect(rpc.mock.calls.some(([name]) => name === 'apply_agent_turn')).toBe(false)
   })
 })
 

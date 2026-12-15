@@ -28,9 +28,9 @@ const fake = createServer((request, response) => {
     const json = JSON.parse(body)
     response.setHeader('Content-Type', 'application/json')
     if (request.url === '/v1/chat/completions') {
-      const input = JSON.parse(json.messages.at(-1).content)
+      const content = json.messages.at(-1).content // the data, a blank line, then a one-line reminder
+      const input = JSON.parse(content.slice(0, content.lastIndexOf('\n\n')))
       sessionId = input.business.sessions[0].id
-      response.setHeader('X-Hermes-Session-Id', request.headers['x-hermes-session-id'])
       return response.end(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
         reply: 'Let me check.', intent: 'TRIAL', language: 'en',
         action: { type: 'PROPOSE_BOOKING', studentName: 'E2E Child', studentAge: 9, parentName: 'E2E Parent', sessionId },
@@ -82,7 +82,7 @@ try {
     stdio: ['ignore', 'inherit', 'inherit'],
     env: { ...process.env, ARTSPORT_WORKER_ENABLED: 'true', ARTSPORT_DISPATCH_ENABLED: 'true',
       SUPABASE_URL: 'http://127.0.0.1:8000', SUPABASE_SERVICE_ROLE_KEY: env.SERVICE_ROLE_KEY,
-      HERMES_API_URL: fakeUrl, API_SERVER_KEY: 'e2e', WAHA_API_URL: fakeUrl, WAHA_API_KEY: 'e2e',
+      OPENCODE_GO_CHAT_URL: `${fakeUrl}/v1/chat/completions`, OPENCODE_GO_API_KEY: 'e2e', WAHA_API_URL: fakeUrl, WAHA_API_KEY: 'e2e',
       ENCRYPTION_KEY: env.ENCRYPTION_KEY, WACRM_INTERNAL_URL: APP, WAHA_HUMANIZE: 'false', WAHA_CHAT_ALLOWLIST: '60100000001,60100000002', AUTOMATION_CRON_SECRET: SECRET },
   })
 

@@ -1,14 +1,15 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { buildConversationContext } from './context'
 
 /** Minimal fake matching the query chain in buildConversationContext:
- *  from().select().eq().in().order().limit() → { data, error }. */
+ *  from().select().eq().or().in().order().limit() → { data, error }. */
 function fakeDb(rows: unknown[]): SupabaseClient {
   const chain = {
     from: () => chain,
     select: () => chain,
     eq: () => chain,
+    or: () => chain,
     in: () => chain,
     order: () => chain,
     limit: () => Promise.resolve({ data: rows, error: null }),
@@ -17,6 +18,14 @@ function fakeDb(rows: unknown[]): SupabaseClient {
 }
 
 describe('buildConversationContext', () => {
+  it('keeps inbound messages and only public sent replies before applying the history limit', async () => {
+    const db = fakeDb([])
+    const or = vi.fn(() => db)
+    Object.assign(db, { or })
+    await buildConversationContext(db, 'chat')
+    expect(or).toHaveBeenCalledWith('sender_type.eq.customer,status.in.(sent,delivered,read)')
+  })
+
   it('maps sender_type to role and returns chronological order', async () => {
     // DB returns newest-first (created_at DESC); the fn reverses it.
     const rows = [

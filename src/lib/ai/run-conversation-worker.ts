@@ -9,10 +9,11 @@ import { customerWaitedMs, dispatchNextAiReply } from './outbound-worker.ts'
 import { sendMetaAiReply } from '../whatsapp/meta-ai-send.ts'
 import { sendMetaCoachNotice } from '../whatsapp/meta-coach-send.ts'
 import { createWahaTextSender } from '../whatsapp/waha-send.ts'
-import { createHermesReply } from './hermes-reply.ts'
+import { createReplyModel, OPENCODE_GO_CHAT_URL } from './reply-model.ts'
 import { createTranscriber } from './voice.ts'
 import { createTypingIndicator } from './typing.ts'
 import { DEFAULT_REMINDERS } from './confirmation-template.ts'
+import { workerPulse } from './worker-health.ts'
 
 async function main() {
   if (process.env.ARTSPORT_WORKER_ENABLED !== 'true') {
@@ -20,8 +21,8 @@ async function main() {
     return
   }
 
-  const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, HERMES_API_URL, API_SERVER_KEY } = process.env
-  if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY || !HERMES_API_URL || !API_SERVER_KEY) {
+  const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, OPENCODE_GO_API_KEY } = process.env
+  if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY || !OPENCODE_GO_API_KEY) {
     throw new Error('Incomplete worker configuration')
   }
 
@@ -31,9 +32,10 @@ async function main() {
       fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(5_000) }),
     },
   })
-  const reply = createHermesReply(HERMES_API_URL, API_SERVER_KEY)
-  // Without the key, voice messages go to staff as before.
-  const transcribe = process.env.OPENCODE_GO_API_KEY ? createTranscriber(process.env.OPENCODE_GO_API_KEY) : undefined
+  // Replies and voice transcripts both go to OpenCode Go; the URL is overridden only by the local e2e script.
+  const modelUrl = process.env.OPENCODE_GO_CHAT_URL || OPENCODE_GO_CHAT_URL
+  const reply = createReplyModel(OPENCODE_GO_API_KEY, modelUrl)
+  const transcribe = createTranscriber(OPENCODE_GO_API_KEY, modelUrl)
   const stop = new AbortController()
   process.once('SIGINT', () => stop.abort())
   process.once('SIGTERM', () => stop.abort())
@@ -51,11 +53,13 @@ async function main() {
   const showTyping = dispatchEnabled && process.env.WAHA_HUMANIZE !== 'false' ? createTypingIndicator(db, WAHA_API_URL!, WAHA_API_KEY!) : undefined
 
   const CONVERSATION_LOOPS = 4
+  const pulse = workerPulse(db, dispatchEnabled)
 
   async function poll(run: () => Promise<string>, name: string, idleMs = 1_000) {
     while (!stop.signal.aborted) {
       try {
         const outcome = await run()
+        pulse(name)
         await writeFile(`/tmp/artsport-worker-${name}`, String(Date.now()))
         if (outcome !== 'idle') continue
       } catch (error) {

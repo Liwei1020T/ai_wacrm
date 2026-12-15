@@ -14,6 +14,7 @@ export async function GET() {
       .select('id, question, status, reply, handoff, sources, created_at, simulate_booking')
       .eq('account_id', accountId)
       .is('conversation_id', null) // Inbox drafts share the queue (migration 126)
+      .is('check_run', null) // Bulk checks have their own history and must not displace manual tests.
       .order('created_at', { ascending: false })
       .limit(10)
     if (error) return NextResponse.json({ error: 'Could not load test questions' }, { status: 500 })
@@ -39,7 +40,7 @@ export async function POST(request: Request) {
     let history: unknown[] = []
     if (body.previousId) {
       const previous = await supabase.from('ai_test_questions').select('question,reply,test_history,simulate_booking')
-        .eq('account_id', accountId).eq('id', body.previousId).eq('status', 'DONE').is('conversation_id', null).maybeSingle()
+        .eq('account_id', accountId).eq('id', body.previousId).eq('status', 'DONE').is('conversation_id', null).is('check_run', null).maybeSingle()
       const row = previous.data
       if (!row?.reply) return NextResponse.json({ error: 'Choose an answered test question' }, { status: 400 })
       simulate = row.simulate_booking

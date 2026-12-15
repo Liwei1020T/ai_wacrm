@@ -1,7 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { toast } from 'sonner';
+import { useEffect, useState } from 'react';
+import { Button } from '@/components/ui/button';
 import { useLocale, useTranslations } from 'next-intl';
 import { BarChart3, Bot, PencilLine } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
@@ -56,48 +56,33 @@ const WINDOWS = [7, 30, 90] as const;
  */
 export function AiUsageCard() {
   const t = useTranslations('Agents.usage');
+  const common = useTranslations('AccountAccess');
   const locale = useLocale();
   const { accountId, accountRole, profileLoading } = useAuth();
   const canView = accountRole ? canEditSettings(accountRole) : false;
 
   const [days, setDays] = useState<number>(30);
-  const [loading, setLoading] = useState(true);
-  const [data, setData] = useState<UsageResponse | null>(null);
-  const loadedRef = useRef<string | null>(null);
-
-  const fetchUsage = useCallback(async (windowDays: number) => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({
-        days: String(windowDays),
-        tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      });
-      const res = await fetch(`/api/ai/usage?${params}`, {
-        cache: 'no-store',
-      });
-      const json = await res.json().catch(() => null);
-      if (!res.ok) {
-        toast.error(json?.error ?? t('loadFailed'));
-        setData(null);
-        return;
-      }
-      setData(json as UsageResponse);
-    } catch {
-      toast.error(t('loadFailed'));
-      setData(null);
-    } finally {
-      setLoading(false);
-    }
-  }, [t]);
+  const [retry, setRetry] = useState(0);
+  const [response, setResponse] = useState<{ key: string; data?: UsageResponse; error?: string }>();
+  const key = `${accountId}:${days}:${retry}`;
+  const current = response?.key === key ? response : undefined;
+  const data = current?.data;
 
   useEffect(() => {
     if (!canView || !accountId) return;
-    // Refetch on account switch or window change.
-    const key = `${accountId}:${days}`;
-    if (loadedRef.current === key) return;
-    loadedRef.current = key;
-    void fetchUsage(days);
-  }, [canView, accountId, days, fetchUsage]);
+    const controller = new AbortController();
+    const params = new URLSearchParams({ days: String(days), tz: 'Asia/Kuala_Lumpur' });
+    void fetch(`/api/ai/usage?${params}`, { cache: 'no-store', signal: controller.signal })
+      .then(async res => {
+        const json = await res.json();
+        if (controller.signal.aborted) return;
+        setResponse(res.ok && json?.totals ? { key, data: json } : { key, error: json?.error });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setResponse({ key });
+      });
+    return () => controller.abort();
+  }, [canView, accountId, days, key]);
 
   if (profileLoading || !canView) return null;
 
@@ -112,7 +97,7 @@ export function AiUsageCard() {
   const hasSpend = (data?.totals.total_tokens ?? 0) > 0;
 
   return (
-    <Card>
+    <Card id="token-usage" tabIndex={-1}>
       <CardHeader>
         <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:gap-4">
           <div>
@@ -127,7 +112,7 @@ export function AiUsageCard() {
             value={String(days)}
             onValueChange={(v) => setDays(Number(v))}
           >
-            <SelectTrigger aria-label={t('title')} className="w-32 flex-shrink-0">
+            <SelectTrigger aria-label={t('title')} className="w-32 flex-shrink-0 max-sm:min-h-10">
               <SelectValue>{t('window', { days })}</SelectValue>
             </SelectTrigger>
             <SelectContent>
@@ -141,8 +126,13 @@ export function AiUsageCard() {
         </div>
       </CardHeader>
       <CardContent className="space-y-5">
-        {loading || !data ? (
+        {!current ? (
           <Skeleton className="h-[220px] w-full" />
+        ) : !data ? (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <p role="alert">{current.error || t('loadFailed')}</p>
+            <Button size="sm" variant="outline" onClick={() => setRetry(n => n + 1)}>{common('retry')}</Button>
+          </div>
         ) : !hasSpend ? (
           <div className="flex flex-col items-center justify-center gap-2 py-10 text-center text-sm text-muted-foreground">
             <BarChart3 className="h-8 w-8 opacity-40" />

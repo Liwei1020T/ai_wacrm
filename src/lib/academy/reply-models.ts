@@ -1,5 +1,5 @@
 // shortcut: a fixed list, so a new OpenCode Go model appears in the picker only when added here. Each of
-// these answered in the required form through Hermes and read a picture on 12 December 2026. Models that train
+// these answered in the required form (then through Hermes) and read a picture on 12 December 2026. Models that train
 // on what is sent ("contributor", "free") stay out: chats carry parents' and children's details.
 export const REPLY_MODELS = [
   'claude-haiku-5-5', 'deepseek-v4.1-flash', 'gemini-4-argon', 'glm-5.3-flash', 'gpt-5.6-luna', 'gpt-6-luna',

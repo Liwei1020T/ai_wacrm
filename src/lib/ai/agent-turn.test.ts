@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkReplyLanguage, planTurn, type AgentContext } from './agent-turn'
+import { checkReplyLanguage, planTurn, sessionSlot, type AgentContext } from './agent-turn'
 
 const session = { id: 's1', startAt: '2099-01-03T05:00:00Z', endAt: '2099-01-03T07:00:00Z', class: 'Basic', minAge: 6, maxAge: 12, venue: 'Hall A', area: 'Penang' }
 const context: AgentContext = {
@@ -11,6 +11,13 @@ const context: AgentContext = {
 const out = (action: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
   ({ reply: 'ok', intent: 'TRIAL', language: 'en', action, ...extra })
 const booking = { type: 'PROPOSE_BOOKING', studentName: 'Ali', studentAge: 9, parentName: 'Siti', sessionId: 's1' }
+
+it('formats Malaysia midnight, midday and the calendar year consistently across turns', () => {
+  expect(sessionSlot('2026-12-31T16:00:00Z', '2027-01-01T12:30:00+08:00'))
+    .toEqual({ weekday: 'Friday', date: '2027-01-01', time: '12am-12:30pm' })
+  expect(sessionSlot('2026-12-31T15:30:00Z', '2026-12-31T16:00:00Z'))
+    .toEqual({ weekday: 'Thursday', date: '2026-12-31', time: '11:30pm-12am' })
+})
 
 describe('planTurn', () => {
   it('renders the summary itself from validated fields', () => {
@@ -149,10 +156,10 @@ it('does not transfer age or session to a sibling or relabel an existing student
     students: [{ id: 'a', name: 'B', age: 9, enrolled: false }] }).handoff).toBe('STUDENT_CHANGED')
 })
 
-it('renders scoped quotes from the venue plan', () => {
+it('checks quotes against the venue plan', () => {
   const plan = { class: 'Basic', currency: 'MYR', cycle: 'month', amount: 100 }
-  const turn = planTurn(out({ type: 'QUOTE', class: 'Basic', venue: 'Hall A' }),
+  const quote = (reply: string) => planTurn(out({ type: 'QUOTE', class: 'Basic', venue: 'Hall A' }, { reply }),
     { ...context, pricing: [{ ...plan, venue: null }, { ...plan, venue: 'Hall A', amount: 120 }] })
-  expect(turn.reply).toContain('RM120 / month')
-  expect(turn.reply).not.toContain('RM100')
+  expect(quote('Hall A is RM120 a month').reply).toBe('Hall A is RM120 a month')
+  expect(() => quote('Hall A is RM100 a month')).toThrow()
 })

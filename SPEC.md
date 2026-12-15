@@ -7,6 +7,8 @@
 > 开发基线：全新 wacrm Fork，Phase 0 起步。  
 > 状态：目标架构与业务规范已定稿；尚未进行实际部署、源码审计或验收。  
 > 本文件是唯一有效开发规范，完整取代 v2.0.0、v3.0.0、v4.0.0，不依赖旧代码、旧工作流、旧服务或旧进度。
+>
+> **Owner 决定 2026-12-13：移除 Hermes，取代本文所有指定 Hermes 的条款。** 实际运行中 Hermes 不开工具、不开记忆、不加载 Skills、不接 MCP，只转发请求，却带来额外容器、每轮会话存储、号码遮蔽与无 JSON 模式等问题。Worker 改为以 OpenAI 兼容接口直接调用 OpenCode Go（与语音转写相同，`src/lib/ai/reply-model.ts`）：每轮一个新请求，不带工具，不保存历史。CRM 仍是唯一历史来源；结构化提案、服务端校验、确认状态机、Outbox 与人工接管不变。原 Hermes 条款中的约束改为约束 worker 的模型调用：不得带工具或 function calling，不得复用会话，不得把 service role、数据库或渠道凭据交给模型，模型不得直接发送消息（QA-12 按此验收）。Skills 并入上述文件的系统提示，`hermes/` 目录删除。日后若需要模型自行调用工具，再另行评估 Agent 框架。
 
 ## 0. 执行约定与设计原则
 
@@ -92,7 +94,7 @@ Attendance / BUKKU / ERP 集成、Notion 试课写入及通用工作区管理、
 |---|---|---|
 | CRM / UI | [ArnasDon/wacrm](https://github.com/ArnasDon/wacrm) Fork，Next.js + TypeScript | Inbox、联系人、团队、统一 Admin UI、业务页面、渠道管理 |
 | Channel | Meta WhatsApp Cloud API + WAHA Core | 官方接入、可选非官方扫码接入 |
-| Agent | [NousResearch/hermes-agent](https://github.com/NousResearch/hermes-agent) | 对话推理、Skills、受限工具调用、模型配置 |
+| Agent | Worker 直接调用 OpenCode Go 上的模型（2026-12-13 起，原为 Hermes，见文首） | 对话推理；无工具，每轮新请求 |
 | Business | wacrm Next.js Server API + TypeScript domain services | 权限、预约、课程、客户、记忆、通知、AI Gatekeeper |
 | Worker | 同一个 TypeScript 代码库的独立 Node.js worker 进程 | PostgreSQL 持久任务、4 秒防抖、AI 调用、Outbox、恢复 |
 | Tools | 私有 MCP endpoint / server-side typed contract | 受限课程查询、知识检索；客户专属工具必须具备可信运行上下文 |
@@ -116,9 +118,7 @@ flowchart TD
   S <--> D[(Self-hosted Supabase PostgreSQL)]
   U[Multiple Admins] <--> CRM
   S <--> J[Durable Worker]
-  J -->|private API| H[Hermes Agent]
-  H -->|allowlisted read tools| T[Private MCP Tools]
-  T --> S
+  J -->|one request per turn, no tools| H[Reply model on OpenCode Go]
   S -->|read only scoped API| N[Notion Art Sport knowledge]
   H -->|validated proposal| J
   J -->|outbox and ownership gate| A
@@ -133,8 +133,7 @@ flowchart TD
 | 进程 / 服务 | 职责 | 暴露 |
 |---|---|---|
 | `wacrm` | Next.js UI、REST、Meta webhook、WAHA webhook | 经 Cloudflare，按路由控制 |
-| `worker` | 任务领取、Hermes、发送和索引后台任务 | 内网，无公开端口 |
-| `hermes` | 专用客服 Agent API Server | 内网，只准 worker 访问 |
+| `worker` | 任务领取、模型调用、发送和索引后台任务 | 内网，无公开端口；需出网访问模型供应商 |
 | `waha` | WAHA Session / QR / API | 内网，仅启用 WAHA 时启动 |
 | Supabase 官方自托管 stack | DB、Auth、Realtime、Storage、API gateway 等 | DB/Studio 内网；浏览器必需 API 按路由提供 |
 | `cloudflared` | 公网 HTTPS 与访问控制 | 主动连接 Cloudflare |
@@ -241,6 +240,8 @@ interface WhatsAppProvider {
 `actor` 枚举：CUSTOMER、ADMIN、AI、COACH、SYSTEM；由 server 按可信来源判断，不接受模型提交。正式 outgoing 记录必须区分 logical message ID 与 provider message ID。手机号码规范化 E.164；WAHA JID/LID 及 Meta sender ID 按 provider mapping 处理，不盲目截取为电话。跨号码身份不自动合并。
 
 ## 6. Hermes Agent 集成（核心简化）
+
+> 2026-12-13 Owner 决定移除 Hermes（见文首）。本节对 Hermes 的要求改为约束 worker 的直接模型调用；§6.5 结构化提案与确定性执行照旧，§6.6 的 Skills 已并入系统提示。
 
 ### 6.1 使用现成能力，不另造 Agent Framework
 

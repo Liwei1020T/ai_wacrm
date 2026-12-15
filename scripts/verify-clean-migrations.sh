@@ -28,6 +28,11 @@ else
     run_psql -Xq -v ON_ERROR_STOP=1 < "$file" || { echo "FAILED: $file" >&2; exit 1; }
   done
   echo "migrations: $(ls supabase/migrations/*.sql | wc -l | tr -d ' ') applied"
+  # Opt-in only on the disposable, isolated database. Never run burst fixtures on a linked stack.
+  if [ "${1:-}" = --queue-burst ]; then
+    . ./scripts/queue-burst.sh
+    exit 0
+  fi
 fi
 for file in supabase/ci/*.sql; do
   sql < "$file" || { echo "FAILED: $file" >&2; exit 1; }

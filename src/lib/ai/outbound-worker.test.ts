@@ -54,7 +54,7 @@ it('records an interrupted send as UNKNOWN and never invokes the provider twice'
   }))
 })
 
-it.each([[8, 8000], [600, 0]])('counts a wait of %s s as %s ms of typing already done', async (secondsAgo, expected) => {
+it.each([[8, 8000], [600, 600_000]])('counts a wait of %s s as %s ms of typing already done', async (secondsAgo, expected) => {
   const chain: Record<string, unknown> = { limit: async () => ({ data: [{ created_at: new Date(Date.now() - secondsAgo * 1000).toISOString() }] }) }
   for (const name of ['select', 'eq', 'order']) chain[name] = () => chain
   const waited = await customerWaitedMs({ from: () => chain } as unknown as SupabaseClient, 'thread')

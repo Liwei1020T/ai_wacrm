@@ -26,15 +26,15 @@ export async function wholeKnowledge(db: SupabaseClient, accountId: string) {
   }
 }
 
+async function keywordMatches(db: SupabaseClient, accountId: string, query: string): Promise<KnowledgeMatch[]> {
+  const matches = await db.rpc('match_ai_knowledge_fts', { p_account_id: accountId, p_query: query.slice(0, 500), p_match_count: 5 })
+  if (matches.error) throw new Error('Knowledge lookup unavailable')
+  return ((matches.data ?? []) as { content: string; title?: string }[]).map(row => ({ content: row.content, title: row.title ?? null }))
+}
+
 /** Enabled documents only, straight from the database: all of them when small, else keyword matches. */
 export function keywordSearch(db: SupabaseClient): KnowledgeSearch {
-  return async (accountId, query) => {
-    const whole = await wholeKnowledge(db, accountId)
-    if (whole) return whole
-    const matches = await db.rpc('match_ai_knowledge_fts', { p_account_id: accountId, p_query: query.slice(0, 500), p_match_count: 5 })
-    if (matches.error) throw new Error('Knowledge lookup unavailable')
-    return ((matches.data ?? []) as { content: string; title?: string }[]).map(row => ({ content: row.content, title: row.title ?? null }))
-  }
+  return async (accountId, query) => (await wholeKnowledge(db, accountId)) ?? keywordMatches(db, accountId, query)
 }
 
 /**
@@ -42,8 +42,7 @@ export function keywordSearch(db: SupabaseClient): KnowledgeSearch {
  * (/api/internal/knowledge). Falls back to keyword search when the app does not answer.
  */
 export function createKnowledgeSearch(db: SupabaseClient, internalUrl?: string, secret?: string, request = fetch): KnowledgeSearch {
-  const fallback = keywordSearch(db)
-  if (!internalUrl || !secret) return fallback
+  if (!internalUrl || !secret) return keywordSearch(db)
   const endpoint = new URL('/api/internal/knowledge', internalUrl)
   return async (accountId, query) => {
     // Nothing to search when it all fits, so no trip to the app either.
@@ -61,6 +60,6 @@ export function createKnowledgeSearch(db: SupabaseClient, internalUrl?: string, 
     } catch {
       // fall through to keyword search
     }
-    return fallback(accountId, query)
+    return keywordMatches(db, accountId, query)
   }
 }

@@ -11,6 +11,7 @@ const REASONS: Record<string, string> = {
   UNSUPPORTED_MEDIA: "voice message, video or file",
   CLASS_STARTED: "the class has already started",
   AI_UNAVAILABLE: "the AI was unavailable",
+  AI_INVALID_OUTPUT: "the AI answer failed the server checks twice",
   AI_BUDGET: "daily AI reply limit reached",
   COACH_CONTACT: "coach number",
 };

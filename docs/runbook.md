@@ -1,6 +1,6 @@
 # Runbook
 
-Compose files in `infrastructure/`: `compose.foundation.yml` (database, app), `compose.probes.yml` (Hermes, WAHA, worker), `compose.production.yml` (real host: restarts, egress, tunnel). `SUPABASE_DOCKER_DIR` points at the pinned Supabase Docker directory ([setup](foundation.md)). Variables are listed in `.env.example`.
+Compose files in `infrastructure/`: `compose.foundation.yml` (database, app), `compose.probes.yml` (WAHA, worker), `compose.production.yml` (real host: restarts, egress, tunnel). `SUPABASE_DOCKER_DIR` points at the pinned Supabase Docker directory ([setup](foundation.md)). Variables are listed in `.env.example`.
 
 ## Local admin account
 
@@ -14,7 +14,9 @@ The running stack uses all three files. To update the app and the reply worker w
 docker compose --env-file "$SUPABASE_DOCKER_DIR/.env" -f infrastructure/compose.foundation.yml -f infrastructure/compose.probes.yml -f infrastructure/compose.production.yml --profile conversation-worker up -d --build --no-deps wacrm conversation-worker
 ```
 
-On this Mac the checkout is on an exFAT disk: copy it to the internal disk without the `._*` files and run the command there. Recreate Hermes only from the checkout itself, never from the copy: it mounts `infrastructure/hermes-probe.yml` from the folder it was started in.
+On this Mac the checkout is on an exFAT disk: copy it to the internal disk without the `._*` files and run the command there.
+
+Hermes was removed on 13 December 2026: the worker calls OpenCode Go itself. On this Mac the `hermes` container and its two networks were removed when the new worker went up that night; another host started before then still needs `docker rm -f artsport-v4-hermes-1`.
 
 To stop everything, and to start it again (database first):
 
@@ -64,12 +66,12 @@ Set the variable in the Compose env file and recreate `wacrm` and `conversation-
 
 Leave `ARTSPORT_DISPATCH_ENABLED=false` until step 5.
 
-1. Model: set `OPENCODE_GO_API_KEY` for Hermes and the worker; choose the model in Academy → AI settings and confirm `/v1/toolsets` shows nothing enabled. The worker puts `hermes/skills/` into the prompt; the read-only MCP server is not connected. After changing the model, try a few questions in Academy → Knowledge base before it answers real parents.
+1. Model: set `OPENCODE_GO_API_KEY` for the worker, which sends each turn to OpenCode Go with no tools and no stored history; choose the model in Academy → AI settings. The read-only MCP server is not connected. After changing the model, try a few questions in Academy → Knowledge base before it answers real parents.
 2. Business data: enter and approve areas, venues, classes, prices, schedules and coaches under Academy (the pages say what is still missing), and fill in the knowledge templates.
 3. Notion, only to import more pages: set `NOTION_TOKEN` (read-only integration, root page only) and `ARTSPORT_ACCOUNT_ID`, then open Notion import from Academy → Knowledge base; sync, review, publish.
 4. Channels: pair the WhatsApp number (WAHA) under Settings → WhatsApp: Start, then scan the QR code. The Meta (Cloud API) screens are hidden (`META_ENABLED` in `src/lib/features.ts`).
 5. Set `ARTSPORT_WORKER_ENABLED=true` and `ARTSPORT_DISPATCH_ENABLED=true`, keep new conversations on HUMAN, and switch single test chats to AI.
-6. Domain: set `TUNNEL_TOKEN`, add `--profile tunnel`. Never expose Studio, Hermes or WAHA.
+6. Domain: set `TUNNEL_TOKEN`, add `--profile tunnel`. Never expose Studio or WAHA.
 
 `ARTSPORT_UPSTREAM_SENDERS` stays `false`: upstream Broadcasts, Automations, Flows and built-in auto-reply skip ownership checks.
 
@@ -78,6 +80,14 @@ Leave `ARTSPORT_DISPATCH_ENABLED=false` until step 5.
 - AI must stop now: set `ARTSPORT_DISPATCH_ENABLED=false` and recreate the worker, or take over single chats in the Inbox.
 - A send marked UNKNOWN: check the phone before sending again. It is never resent automatically.
 - Bad release: redeploy the previous app image. Migrations are forward-only; to undo data changes, restore a backup into a new database and switch to it after checking.
+
+## Investigate a reply in Academy → AI activity
+
+Available with the 14 December web and worker changes. AI settings still controls models and templates. The admin-only activity tab shows the latest 300 events, 25 at a time. The 30-day table has its own window in Malaysia time.
+
+1. Choose Failures and a reason. An attempt can fail before a later attempt succeeds. Retries includes the correction attempt after a rejected reply and any alternate model attempt. Voice note records a transcription attempt per recording, including a second call for an empty transcript. Token usage includes the individual calls.
+2. Select Dispatch to check delivery. Accepted means the provider took the message. A later failure is shown as Delivery failed. Delivery unknown needs a check in WhatsApp before considering another send. Open chat leads to the matching Inbox thread. Review reply needs a linked outbox record.
+3. Slow shows accepted replies taking more than 20 seconds from the first pending CRM message to provider acceptance. This excludes time to reach the handset. Historical sends without a total display only their dispatch duration. Quality and timing separates voice transcription and reply generation.
 
 ## Queue monitoring and backup replication
 

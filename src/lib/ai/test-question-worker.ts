@@ -18,6 +18,7 @@ export async function answerNextTestQuestion(
   if (!claim.data) return 'idle'
   const { id, account_id, question, conversation_id } = claim.data as { id: string; account_id: string; question: string; conversation_id?: string | null }
 
+  const start = Date.now()
   let reply: string | null = null
   let handoff: string | null = null
   let sources: { title: string | null }[] = []
@@ -47,18 +48,17 @@ export async function answerNextTestQuestion(
     const asked = currentQuestion(messages) || messages.findLast(m => m.role === 'user')?.content
     if (!asked) throw new Error('No customer text')
     const scoped = scopeBusiness(business, messages)
+    const searching = Date.now()
     const rows = scoped !== business && !scoped.sessions.length ? [] : await search(account_id, asked)
     sources = rows.map(row => ({ title: row.title }))
     const input: ModelInput = { messages, ...receptionHints(scoped, asked), business: { ...modelBusiness(scoped, rows.map(row => row.content)), ...(conversation_id && { staffIsReplying: true }) } }
-    const start = Date.now()
-    const signal = AbortSignal.timeout(95000)
-    const attempt = async () => {
-      const output = await runModel(db, generate, input, account_id, conversation_id ?? null, conversation_id ? 'draft' : 'test', signal, { start })
-      return checkReplyLanguage(asked, planTurn(output, { accountId, ...scoped }), scoped)
-    }
-    // Real chats retry a rejected model turn with backoff; a queued one gets one immediate retry.
-    const turn = await attempt().catch(attempt)
-    if (conversation_id && (turn.draft || turn.offers)) throw new Error('Draft cannot propose a transaction')
+    // runModel asks once more when the checks refuse an answer, as it does for real chats.
+    const turn = await runModel(db, generate, input, account_id, conversation_id ?? null, conversation_id ? 'draft' : 'test',
+      AbortSignal.timeout(95000), { start, context: searching - start, search: Date.now() - searching, testId: id }, output => {
+        const checked = checkReplyLanguage(asked, planTurn(output, { accountId, ...scoped }), scoped)
+        if (conversation_id && (checked.draft || checked.offers)) throw new Error('Draft cannot propose a transaction')
+        return checked
+      })
     reply = turn.reply || null
     handoff = turn.handoff ?? null
   } catch (error) {

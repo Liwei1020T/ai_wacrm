@@ -9,6 +9,7 @@ export const penalties = {
   Critical: 100,
 }
 export type Category = keyof typeof penalties
+export const SLOW_REPLY_MS = 20_000
 export function latency(samples: number[]) {
   const values = samples.filter((n) => Number.isFinite(n) && n >= 0).sort((a, b) => a - b)
   if (!values.length) return null
@@ -18,7 +19,7 @@ export function latency(samples: number[]) {
     mean: values.reduce((a, b) => a + b, 0) / values.length,
     p50: percentile(0.5),
     p95: percentile(0.95),
-    slow: values.filter((n) => n > 20000).length,
+    slow: values.filter((n) => n > SLOW_REPLY_MS).length,
   }
 }
 

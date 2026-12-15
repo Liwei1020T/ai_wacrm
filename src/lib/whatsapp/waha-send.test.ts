@@ -65,3 +65,22 @@ it('reports FAILED, not UNKNOWN, when aborted before the send request', async ()
   await expect(send('default', '123@lid', 'Hello', AbortSignal.abort())).resolves.toEqual({ status: 'FAILED' })
   expect(request.mock.calls.every(([url]) => !String(url).endsWith('/api/sendText'))).toBe(true)
 })
+
+it.each([['another chat', '15551239999@c.us', 2000], ['the same chat', '15551230000@c.us', 5000]])(
+  'waits after a send to %s for its typing and the gap', async (_label, second, gap) => {
+    vi.resetModules()
+    vi.doMock('node:timers/promises', () => ({ setTimeout: vi.fn(async () => {}) }))
+    const { setTimeout: sleep } = await import('node:timers/promises')
+    const { createWahaTextSender: fresh } = await import('./waha-send')
+    vi.spyOn(Math, 'random').mockReturnValue(0)
+    vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
+    const request = vi.fn<typeof fetch>(async () => Response.json({ key: { fromMe: true, remoteJid: '1@c.us', id: 'x' } }))
+    const send = fresh('http://waha:3000', 'test-key', request, { allow: '15551230000,15551239999' })
+    await send('default', '15551230000@c.us', 'Hi', signal)
+    vi.mocked(sleep).mockClear()
+    await send('default', second, 'Hi', signal)
+    // 'Hi' types for 1580 ms; the next send starts that plus the gap later.
+    expect(vi.mocked(sleep).mock.calls[0][0]).toBe(1580 + gap)
+    vi.restoreAllMocks()
+    vi.doUnmock('node:timers/promises')
+  })

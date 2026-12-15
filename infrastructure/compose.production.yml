@@ -15,11 +15,6 @@ services:
     logging: &logs
       driver: json-file
       options: { max-size: '10m', max-file: '5' }
-  hermes:
-    restart: unless-stopped
-    logging: *logs
-    # Model-provider egress, apart from WAHA's so neither container can reach the other. No published port.
-    networks: [hermes-probe, hermes-egress]
   waha:
     restart: unless-stopped
     logging: *logs
@@ -35,5 +30,4 @@ services:
     networks: [default]
 
 networks:
-  hermes-egress: {}
   waha-egress: {}

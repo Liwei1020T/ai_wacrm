@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
 import { useTotalUnread } from "@/hooks/use-total-unread";
 import { useTabTitle } from "@/hooks/use-tab-title";
-import { getPageTitleKey } from "@/components/layout/header";
+import { AI_TABS, getPageTitleKey } from "@/components/layout/header";
 import { useUnreadNotifications } from "@/hooks/use-unread-notifications";
 import {
   Bot,
@@ -64,7 +64,7 @@ const navItems: NavItem[] = [
   { href: "/notifications", labelKey: "notifications", icon: Bell },
   { href: "/contacts", labelKey: "contacts", icon: Users },
   { href: "/trials", labelKey: "trials", icon: CalendarCheck },
-  { href: "/academy?tab=knowledge_base", labelKey: "aiAssistant", icon: Bot },
+  { href: "/academy?tab=activity", labelKey: "aiAssistant", icon: Bot },
   { href: "/academy", labelKey: "academy", icon: GraduationCap },
 ];
 
@@ -98,11 +98,11 @@ export function Sidebar({ open = false, onClose, collapsed = false, onToggleColl
   const t = useTranslations("Sidebar");
   const pathname = usePathname();
   const tab = useSearchParams().get("tab");
-  const aiSelected = pathname === "/academy" && (tab === "settings" || tab === "knowledge_base" || tab === "knowledge");
+  const aiSelected = pathname === "/academy" && AI_TABS.includes(tab ?? "");
   const { profile, profileLoading, account, accountRole, signOut } = useAuth();
   const totalUnread = useTotalUnread();
   const tPage = useTranslations("Header");
-  useTabTitle(tPage(getPageTitleKey(pathname)), totalUnread);
+  useTabTitle(aiSelected ? "AI Assistant" : tPage(getPageTitleKey(pathname)), totalUnread);
   const unreadNotifications = useUnreadNotifications();
   // Only surface the account-name strip when it actually carries
   // information. A solo user's personal account is named after them

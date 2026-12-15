@@ -35,6 +35,8 @@ export async function buildConversationContext(
     .from('messages')
     .select('sender_type, content_type, content_text')
     .eq('conversation_id', conversationId)
+    // An unsent or failed draft is not a public reply or evidence of an agreement.
+    .or('sender_type.eq.customer,status.in.(sent,delivered,read)')
     .in('content_type', includeAttachments ? ['text', ...ATTACHMENT_TYPES] : ['text'])
     .order('created_at', { ascending: false })
     .limit(limit)

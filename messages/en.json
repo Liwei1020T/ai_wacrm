@@ -562,16 +562,6 @@
       "copyPhone": "Copy phone number",
       "addNote": "Add note",
       "addNotePlaceholder": "Add a note…"
-    },
-    "aiBanner": {
-      "pausedTitle": "AI assistant is paused here",
-      "activeText": "AI assistant is replying automatically",
-      "takeOver": "Take over",
-      "resume": "Resume AI",
-      "tookOver": "You’ve taken over this chat.",
-      "resumed": "AI resumed.",
-      "updateError": "Couldn’t update the AI assistant.",
-      "networkError": "Couldn’t reach the server."
     }
   },
   "Contacts": {
@@ -2159,53 +2149,6 @@
       "saveSuccess": "Reply time target updated",
       "loadFailed": "Couldn't load the reply time target"
     },
-    "aiConfig": {
-      "title": "Agent setup",
-      "description": "Use your own OpenAI, Anthropic or OpenAI-compatible key for drafts and the playground.",
-      "adminOnlyConfig": "Only admins and owners can change the AI configuration.",
-      "loadFailed": "Failed to load AI configuration",
-      "providerAndKey": "Provider & key",
-      "encryptionNotice": "Your key is encrypted at rest (AES-256-GCM) and never shown again after saving.",
-      "provider": "Provider",
-      "model": "Model",
-      "apiKey": "API key",
-      "showKey": "Show key",
-      "hideKey": "Hide key",
-      "testKey": "Test key",
-      "testSuccess": "Key works — the provider responded.",
-      "testRejected": "The provider rejected the request.",
-      "testNetworkError": "Could not reach the provider.",
-      "embeddingsKey": "Embeddings key",
-      "optionalSemanticSearch": "(optional — enables semantic knowledge-base search)",
-      "embeddingsHint": "An OpenAI key used only to embed your knowledge base (text-embedding-3-small){sameKeyText}. Leave blank to use keyword search instead. Clear it to turn semantic search off.",
-      "sameKeyText": " — can be the same key as above",
-      "behaviour": "Behaviour",
-      "behaviourDesc": "What the draft assistant should know and how it should sound.",
-      "businessContext": "Business context & instructions",
-      "promptPlaceholder": "e.g. We are a badminton academy. Be warm and brief. Check class times and fees before promising them.",
-      "enableAssistant": "Enable AI assistant",
-      "enableAssistantDesc": "Master switch. Turns on the “Draft with AI” button in the inbox.",
-      "autoReply": "Auto-reply to inbound messages",
-      "autoReplyDesc": "The bot answers new inbound messages automatically (only when no flow handles them and no agent is assigned). Hands off to a human when it can’t help.",
-      "maxAutoReplies": "Max auto-replies per conversation",
-      "maxAutoRepliesDesc": "After this many bot replies in one thread, the bot goes quiet.",
-      "handoffTo": "Hand off to",
-      "handoffToDesc": "When the bot can’t help — or hits the reply cap — it pauses and routes the chat here, with a short note on what happened.",
-      "handoffQueue": "Unassigned queue (any agent can pick it up)",
-      "remove": "Remove",
-      "save": "Save",
-      "missingModel": "Enter a model name.",
-      "missingApiKey": "Enter your API key.",
-      "saveSuccess": "AI assistant saved.",
-      "saveFailed": "Failed to save.",
-      "removeSuccess": "AI configuration removed.",
-      "removeFailed": "Failed to remove.",
-      "providerOpenAiCompatible": "OpenAI-compatible API",
-      "baseUrl": "Base URL",
-      "baseUrlHint": "Base URL for the OpenAI-compatible API, for example https://api.groq.com/openai/v1. /chat/completions is added automatically unless you include that path yourself.",
-      "missingBaseUrl": "Enter the Base URL for the OpenAI-compatible API.",
-      "loading": "Loading…"
-    },
     "aiKnowledge": {
       "loadFailed": "Failed to load knowledge base",
       "openFailed": "Failed to open document",
@@ -2369,20 +2312,6 @@
     "tabPlayground": "Playground",
     "tabSetup": "Setup",
     "tabUsage": "Usage",
-    "playground": {
-      "title": "Playground",
-      "subtitle": "— test replies as if you were a customer",
-      "reset": "Reset",
-      "emptyTitle": "Send a message to see how your agent would reply.",
-      "emptyDesc": "Uses your own key and knowledge base. To try the WhatsApp AI, use the test box in Academy → Knowledge base.",
-      "goToSetup": "Not set up yet? Go to Setup",
-      "handoff": "Would hand off to a human here",
-      "thinking": "Thinking…",
-      "placeholder": "Type a customer message…",
-      "notConfigured": "No agent configured yet — finish Setup first.",
-      "noReply": "Couldn't get a reply.",
-      "unreachable": "Couldn't reach the agent."
-    },
     "usage": {
       "title": "Token usage",
       "description": "Tokens used by WhatsApp replies, test questions and inbox drafts. Counts only — no message content is stored here.",
@@ -2454,10 +2383,6 @@
     "minutesAgo": "{count, plural, =1 {# minute ago} other {# minutes ago}}",
     "hoursAgo": "{count, plural, =1 {# hour ago} other {# hours ago}}",
     "daysAgo": "{count, plural, =1 {# day ago} other {# days ago}}"
-  },
-  "Handoff": {
-    "summary": "AI agent handed off {count, plural, =0 {without replying} =1 {after # reply} other {after # replies}}.",
-    "lastMessage": " Last customer message: “{message}”"
   },
   "Metadata": {
     "description": "Art Sport academy CRM for WhatsApp."

@@ -13,57 +13,16 @@ services:
       WAHA_CHAT_ALLOWLIST: ${WAHA_CHAT_ALLOWLIST:-}
       SUPABASE_URL: http://api-gw:8000
       SUPABASE_SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY:?Generate fresh Supabase API keys}
-      HERMES_API_URL: http://hermes:8642
-      API_SERVER_KEY: ${API_SERVER_KEY:?Generate a dedicated Hermes API key}
       WACRM_INTERNAL_URL: http://api-gw:3000
       AUTOMATION_CRON_SECRET: ${AUTOMATION_CRON_SECRET:-}
-      # Voice messages only (src/lib/ai/voice.ts); replies still go through Hermes.
+      # Replies and voice transcripts: the worker calls OpenCode Go itself (src/lib/ai/reply-model.ts).
       OPENCODE_GO_API_KEY: ${OPENCODE_GO_API_KEY:-}
     healthcheck:
       test: [CMD, node, /app/scripts/worker-health.mjs]
       start_period: 90s
-    networks: [default, hermes-probe, waha-probe]
-
-  hermes:
-    image: nousresearch/hermes-agent:v1.0.0@sha256:0e964bd756f03328d591d12e5457259fdc494f014defc800dfe36798f9d392a8
-    profiles: [hermes]
-    user: '10000:10000'
-    cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
-    entrypoint: [/opt/hermes/.venv/bin/python, -m, hermes_cli.main]
-    command: [gateway, run]
-    environment:
-      API_SERVER_ENABLED: 'true'
-      API_SERVER_HOST: '0.0.0.0'
-      API_SERVER_KEY: ${API_SERVER_KEY:?Generate a dedicated Hermes API key}
-      HERMES_HOME: /opt/data
-      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
-      # Default reply model (hermes-probe.yml); DeepSeek stays selectable in Academy → AI settings.
-      OPENCODE_GO_API_KEY: ${OPENCODE_GO_API_KEY:-}
-    networks: [hermes-probe]
-    tmpfs:
-      # Capped: Hermes keeps a session per turn here; a full disk fails turns, which hand off to staff.
-      - /opt/data:uid=10000,gid=10000,mode=0700,size=512m
-    configs:
-      - source: hermes-probe-config
-        target: /opt/data/config.yaml
-    healthcheck:
-      # A single-file mount: editing it on the host leaves this container unable to read it, silently on defaults.
-      test: [CMD, head, -c1, /opt/data/config.yaml]
-      interval: 30s
-      timeout: 5s
-
-  worker-probe:
-    image: node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694
-    profiles: [hermes]
-    user: node
-    networks: [hermes-probe]
-    environment:
-      API_SERVER_KEY: ${API_SERVER_KEY:?Generate a dedicated Hermes API key}
-    command: ['node', '/probe.mjs']
-    configs:
-      - source: hermes-worker-probe
-        target: /probe.mjs
+    # On stop the worker finishes the reply or send in hand (a turn has 52 s, a send up to 30 s) before it exits.
+    stop_grace_period: 60s
+    networks: [default, waha-probe]
 
   waha:
     image: devlikeapro/waha:noweb-arm-2026.11.1@sha256:a16bc49fa4caf83ca1f0515223c147fccd71024380fb805f828736bfb9615b55
@@ -77,15 +36,7 @@ services:
     volumes:
       - waha-sessions:/app/.sessions
 
-configs:
-  hermes-probe-config:
-    file: ./hermes-probe.yml
-  hermes-worker-probe:
-    file: ./hermes-worker-probe.mjs
-
 networks:
-  hermes-probe:
-    internal: true
   waha-probe:
     internal: true
 

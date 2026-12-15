@@ -1,5 +1,4 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { AiConfig } from './types'
 import { chunkText } from './chunk'
 import { embedTexts, toVectorLiteral } from './embeddings'
 import { wholeKnowledge } from './knowledge-search'
@@ -30,7 +29,7 @@ export interface MatchRow {
 export async function ingestDocument(
   db: SupabaseClient,
   accountId: string,
-  config: Pick<AiConfig, 'embeddingsApiKey'>,
+  config: { embeddingsApiKey: string | null },
   documentId: string,
   content: string,
 ): Promise<IngestResult> {
@@ -82,7 +81,7 @@ export async function ingestDocument(
 export async function retrieveKnowledge(
   db: SupabaseClient,
   accountId: string,
-  config: Pick<AiConfig, 'embeddingsApiKey'>,
+  config: { embeddingsApiKey: string | null },
   queryText: string,
   k = 5,
 ): Promise<string[]> {
@@ -93,7 +92,7 @@ export async function retrieveKnowledge(
 export async function retrieveKnowledgeChunks(
   db: SupabaseClient,
   accountId: string,
-  config: Pick<AiConfig, 'embeddingsApiKey'>,
+  config: { embeddingsApiKey: string | null },
   queryText: string,
   k = 5,
 ): Promise<MatchRow[]> {

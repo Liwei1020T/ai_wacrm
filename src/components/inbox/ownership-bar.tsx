@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ReceptionDetail } from "../agents/reception-detail";
+import { ReplyTimeline } from "../agents/reply-timeline";
 import { Bot, ChevronDown, UserRound } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -32,7 +33,7 @@ export function OwnershipBar({ conversation, handlerName, onResolved }: { conver
   const ai = state.mode === "AI";
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-border bg-card px-4 py-1.5 text-xs">
-      <span role="status" className="flex min-w-48 flex-1 items-center gap-1.5 text-muted-foreground">
+      <span role="status" className="flex min-w-48 flex-1 items-center gap-1.5 text-muted-foreground max-sm:basis-full">
         {ai ? <Bot className="size-3.5 shrink-0" aria-hidden /> : <UserRound className="size-3.5 shrink-0" aria-hidden />}
         <span>
           {conversation.status === "closed" ? "Chat closed" : ai ? "AI is answering this chat" : handlerName ? "Handled by " + handlerName : "Awaiting staff assignment"}
@@ -40,6 +41,7 @@ export function OwnershipBar({ conversation, handlerName, onResolved }: { conver
         </span>
       </span>
       {isAdmin && !ai && <ReceptionDetail conversation={conversation.id} />}
+      {isAdmin && <ReplyTimeline conversation={conversation.id} />}
       {isAdmin && (
         <div className="ml-auto flex shrink-0 items-center gap-1">
           <Button size="sm" variant="outline" disabled={busy} onClick={() => command({ mode: ai ? "HUMAN" : "AI" })}>

@@ -2,22 +2,36 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
+import { useAuth } from '@/hooks/use-auth'
 import { useCan } from '@/hooks/use-can'
 import { createClient } from '@/lib/supabase/client'
 import { buttonVariants } from '@/components/ui/button'
+import { useWorkerHealth, workerSummary } from '@/components/agents/worker-status'
+import { workerAlerts } from '@/lib/ai/worker-health'
+import { cn } from '@/lib/utils'
 
+// Needs staff and Waiting are the attention tiles right below; these are the trial tasks without a tile.
 const shortcuts = [
-  ['Needs staff', '/inbox?filter=needs_staff'],
-  ['Waiting for reply', '/inbox?filter=waiting'],
   ['Record attendance', '/trials?tasks=attendance'],
   ['Manual reminders', '/trials?tasks=reminder'],
   ['Delivery issues', '/trials?tasks=delivery'],
 ]
 
+type Tone = 'good' | 'warn' | 'bad' | 'off'
+type Check = { label: string; href: string; tone: Tone }
+const DOT: Record<Tone, string> = {
+  good: 'bg-status-good',
+  warn: 'bg-status-warning',
+  bad: 'bg-status-critical',
+  off: 'bg-muted-foreground/60',
+}
+
 export function DailyWork() {
   const admin = useCan('edit-settings')
-  const [checks, setChecks] = useState<string[][] | null>()
+  const [checks, setChecks] = useState<Check[] | null>()
   const [retry, setRetry] = useState(0)
+  const { accountId } = useAuth()
+  const health = useWorkerHealth(admin ? accountId : null, retry)
   useEffect(() => {
     if (!admin) return
     let active = true
@@ -33,22 +47,45 @@ export function DailyWork() {
       if (!active) return
       if ([venues, classes, coaches, settings, docs].some(r => r.error)) return setChecks(null)
       const config = settings.data
+      const tab = (name: string) => '/academy?tab=' + name
       setChecks([
-        [config?.daily_ai_turn_limit === 0 ? 'AI paused' : config?.new_conversation_mode === 'AI' ? 'AI starts new chats' : 'Staff start new chats', 'settings'],
-        [config?.coach_group_chat_id ? 'Coach group configured' : coaches.count + ' coaches opted in', 'settings#coach-notices-title'],
-        [venues.count + ' venues missing address or map', 'venues'],
-        [classes.count + ' classes missing descriptions', 'class_types'],
-        [docs.count + ' active AI documents', 'knowledge_base'],
+        config?.daily_ai_turn_limit === 0 ? { label: 'AI paused', href: tab('settings'), tone: 'warn' }
+          : config?.new_conversation_mode === 'AI' ? { label: 'AI starts new chats', href: tab('settings'), tone: 'good' }
+          : { label: 'Staff start new chats', href: tab('settings'), tone: 'off' },
+        config?.coach_group_chat_id ? { label: 'Coach group configured', href: tab('settings#coach-notices-title'), tone: 'good' }
+          : { label: coaches.count ? coaches.count + ' coaches get notices' : 'No coach notices set up', href: tab('settings#coach-notices-title'), tone: coaches.count ? 'good' : 'warn' },
+        { label: venues.count ? venues.count + ' venues missing address or map' : 'Venue addresses complete', href: tab('venues'), tone: venues.count ? 'warn' : 'good' },
+        { label: classes.count ? classes.count + ' classes missing descriptions' : 'Class descriptions complete', href: tab('class_types'), tone: classes.count ? 'warn' : 'good' },
+        { label: docs.count ? docs.count + ' active AI documents' : 'No active AI documents', href: tab('knowledge_base'), tone: docs.count ? 'good' : 'warn' },
       ])
     })
     return () => { active = false }
   }, [admin, retry])
-  return <section aria-label="Daily work" className="space-y-2 rounded-xl border bg-card p-3">
-    <div className="flex flex-wrap gap-2">{shortcuts.map(([label, href]) =>
-      <Link className={buttonVariants({ className: 'max-sm:min-h-10', variant: 'outline', size: 'sm' })} key={href} href={href}>{label}</Link>)}</div>
-    {admin && <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-      {checks === null ? <button onClick={() => setRetry(n => n + 1)}>Setup unavailable · Retry</button>
-        : checks?.map(([label, tab]) => <Link className="inline-flex items-center underline underline-offset-4 max-sm:min-h-10" key={tab} href={'/academy?tab=' + tab}>{label}</Link>)}
-    </div>}
+
+  const worker: Check[] = health === undefined ? []
+    : [{ label: health ? workerSummary(health) : 'Worker status unavailable', href: '/academy?tab=activity', tone: !health || workerAlerts(health).length ? 'bad' : 'good' }]
+  return <section aria-label="Daily work" className="rounded-xl border bg-card">
+    <div className="flex flex-wrap items-center gap-2 p-3">
+      <span className="mr-1 text-xs font-medium text-muted-foreground max-sm:basis-full">Trial tasks</span>
+      {shortcuts.map(([label, href]) =>
+        <Link className={buttonVariants({ className: 'max-sm:min-h-10 max-sm:flex-1', variant: 'outline', size: 'sm' })} key={href} href={href}>{label}</Link>)}
+    </div>
+    {admin && <ul aria-label="Setup and AI status" className="grid border-t px-1.5 py-1.5 text-sm sm:grid-cols-2 xl:grid-cols-3">
+      {[...worker, ...(checks ?? [])].map(c => <li key={c.href}>
+        <Link href={c.href} className={cn(
+          'flex min-h-9 items-center gap-2 rounded-md px-1.5 transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-sm:min-h-10',
+          c.tone === 'bad' ? 'font-medium text-destructive' : c.tone === 'warn' ? 'text-foreground' : 'text-muted-foreground',
+        )}>
+          <span aria-hidden className={cn('size-2 shrink-0 rounded-full', DOT[c.tone])} />
+          {c.label}
+        </Link>
+      </li>)}
+      {checks === null && <li>
+        <button type="button" onClick={() => setRetry(n => n + 1)}
+          className="flex min-h-9 items-center gap-2 rounded-md px-1.5 text-destructive hover:bg-muted max-sm:min-h-10">
+          <span aria-hidden className={cn('size-2 shrink-0 rounded-full', DOT.bad)} />Setup unavailable · Retry
+        </button>
+      </li>}
+    </ul>}
   </section>
 }

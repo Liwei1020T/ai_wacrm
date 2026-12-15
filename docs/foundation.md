@@ -8,7 +8,7 @@ Run commands from the v4 checkout. The Compose project is `artsport-v4`. wacrm l
 | --- | --- |
 | wacrm | `97f74e0313d2ba6ec81d12f33058e614c6b11377` |
 | Official Supabase Docker tree | `d9e4f2edffb52821f49641aff85a642a6b615851`; service images come from that revision |
-| Hermes | Official Docker Hub `nousresearch/hermes-agent:v1.0.0`, source commit `2e0157dd930767521e3f9ed1a7f61a7b59a0576d`, with image digest in `compose.probes.yml` |
+| Hermes | Removed 13 December 2026 (owner decision): it ran with no tools, memory or skills and only relayed requests; the worker now calls OpenCode Go itself. Was `nousresearch/hermes-agent:v1.0.0`, source commit `2e0157dd930767521e3f9ed1a7f61a7b59a0576d` |
 | WAHA | `devlikeapro/waha:noweb-arm-2026.11.1`, NOWEB on ARM64, with digest in `compose.probes.yml` |
 | Cloudflare Tunnel candidate | `cloudflare/cloudflared:2026.12.0@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254`; no tunnel deployed |
 | Meta Graph API candidate | Upstream hardcodes `v21.0`; pending authenticated verification against a Meta test number |
@@ -59,9 +59,8 @@ probes() {
   docker compose --env-file "$SUPABASE_DOCKER_DIR/.env" \
     -f infrastructure/compose.foundation.yml -f infrastructure/compose.probes.yml "$@"
 }
-probes up -d hermes waha
-probes run --rm worker-probe
-probes stop hermes waha
+probes up -d waha
+probes stop waha
 ```
 
 The optional conversation worker is disabled during local verification. To build its image and verify that it exits without starting polling or contacting a model, run:
@@ -70,4 +69,4 @@ The optional conversation worker is disabled during local verification. To build
 ARTSPORT_WORKER_ENABLED=false probes run --rm --no-deps --build conversation-worker
 ```
 
-The worker probe verified Hermes access from a private network using a dedicated key and an empty tool allowlist. The probe network has no published ports or model-provider connection. WAHA starts in a separate private probe network with a fresh session volume. Live model inference on the `artsport-support` profile, Meta test messages and WAHA pairing require authorized credentials and their own network configuration. The scoped Notion source enters Phase 2.
+Until 13 December 2026 a worker probe also verified Hermes access with a dedicated key and an empty tool allowlist; Hermes and that probe are gone. WAHA starts in a separate private probe network with a fresh session volume. Live model inference, Meta test messages and WAHA pairing require authorized credentials and their own network configuration. The scoped Notion source enters Phase 2.

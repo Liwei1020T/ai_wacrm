@@ -562,16 +562,6 @@
       "copyPhone": "Copiar número",
       "addNote": "Añadir nota",
       "addNotePlaceholder": "Agregar una nota…"
-    },
-    "aiBanner": {
-      "pausedTitle": "El asistente de IA está en pausa aquí",
-      "activeText": "El asistente de IA está respondiendo automáticamente",
-      "takeOver": "Tomar el control",
-      "resume": "Reanudar IA",
-      "tookOver": "Tomaste el control de este chat.",
-      "resumed": "IA reanudada.",
-      "updateError": "No se pudo actualizar el asistente de IA.",
-      "networkError": "No se pudo conectar con el servidor."
     }
   },
   "Contacts": {
@@ -2159,53 +2149,6 @@
       "saveSuccess": "Objetivo de tiempo de respuesta actualizado",
       "loadFailed": "No se pudo cargar el objetivo de tiempo de respuesta"
     },
-    "aiConfig": {
-      "title": "Configuración del agente",
-      "description": "Usa tu propia clave de OpenAI, Anthropic o compatible para los borradores y el área de pruebas.",
-      "adminOnlyConfig": "Solo los administradores y propietarios pueden cambiar la configuración de IA.",
-      "loadFailed": "Error al cargar la configuración de IA",
-      "providerAndKey": "Proveedor y clave",
-      "encryptionNotice": "Tu clave se cifra en reposo (AES-256-GCM) y no se vuelve a mostrar después de guardarla.",
-      "provider": "Proveedor",
-      "model": "Modelo",
-      "apiKey": "Clave de API",
-      "showKey": "Mostrar clave",
-      "hideKey": "Ocultar clave",
-      "testKey": "Probar clave",
-      "testSuccess": "La clave funciona: el proveedor respondió.",
-      "testRejected": "El proveedor rechazó la solicitud.",
-      "testNetworkError": "No se pudo conectar con el proveedor.",
-      "embeddingsKey": "Clave de embeddings",
-      "optionalSemanticSearch": "(opcional: habilita la búsqueda semántica en la base de conocimiento)",
-      "embeddingsHint": "Una clave de OpenAI que se usa solo para generar embeddings de tu base de conocimiento (text-embedding-3-small){sameKeyText}. Déjala en blanco para usar búsqueda por palabras clave. Bórrala para desactivar la búsqueda semántica.",
-      "sameKeyText": ": puede ser la misma clave de arriba",
-      "behaviour": "Comportamiento",
-      "behaviourDesc": "Lo que el asistente de borradores debe saber y cómo debe sonar.",
-      "businessContext": "Contexto del negocio e instrucciones",
-      "promptPlaceholder": "p. ej. Somos una academia de bádminton. Sé amable y breve. Comprueba horarios y precios antes de prometerlos.",
-      "enableAssistant": "Activar asistente de IA",
-      "enableAssistantDesc": "Interruptor general. Activa el botón “Redactar con IA” en la bandeja de entrada.",
-      "autoReply": "Responder automáticamente a mensajes entrantes",
-      "autoReplyDesc": "El bot responde automáticamente a los nuevos mensajes entrantes (solo cuando ningún flujo los atiende y no hay agente asignado). Deriva a una persona cuando no puede ayudar.",
-      "maxAutoReplies": "Máximo de respuestas automáticas por conversación",
-      "maxAutoRepliesDesc": "Después de esta cantidad de respuestas del bot en un mismo hilo, el bot guarda silencio.",
-      "handoffTo": "Derivar a",
-      "handoffToDesc": "Cuando el bot no puede ayudar, o alcanza el límite de respuestas, se pausa y dirige el chat aquí, con una breve nota de lo que pasó.",
-      "handoffQueue": "Cola sin asignar (cualquier agente puede tomarlo)",
-      "remove": "Quitar",
-      "save": "Guardar",
-      "missingModel": "Ingresa el nombre de un modelo.",
-      "missingApiKey": "Ingresa tu clave de API.",
-      "saveSuccess": "Asistente de IA guardado.",
-      "saveFailed": "Error al guardar.",
-      "removeSuccess": "Configuración de IA eliminada.",
-      "removeFailed": "Error al eliminar.",
-      "providerOpenAiCompatible": "API compatible con OpenAI",
-      "baseUrl": "URL base",
-      "baseUrlHint": "URL base de la API compatible con OpenAI, por ejemplo https://api.groq.com/openai/v1. /chat/completions se añade automáticamente, salvo que incluyas esa ruta.",
-      "missingBaseUrl": "Introduce la URL base de la API compatible con OpenAI.",
-      "loading": "Cargando…"
-    },
     "aiKnowledge": {
       "loadFailed": "Error al cargar la base de conocimiento",
       "openFailed": "Error al abrir el documento",
@@ -2369,20 +2312,6 @@
     "tabPlayground": "Playground",
     "tabSetup": "Configuración",
     "tabUsage": "Uso",
-    "playground": {
-      "title": "Playground",
-      "subtitle": "— prueba respuestas como si fueras un cliente",
-      "reset": "Reiniciar",
-      "emptyTitle": "Envía un mensaje para ver cómo respondería tu agente.",
-      "emptyDesc": "Usa tu propia clave y base de conocimiento. Para probar la IA de WhatsApp, usa el cuadro de pruebas en Academy → Knowledge base.",
-      "goToSetup": "¿Aún no está configurado? Ve a Configuración",
-      "handoff": "Aquí derivaría la conversación a una persona",
-      "thinking": "Pensando…",
-      "placeholder": "Escribe un mensaje de cliente…",
-      "notConfigured": "Aún no hay un agente configurado; completa primero la Configuración.",
-      "noReply": "No se pudo obtener una respuesta.",
-      "unreachable": "No se pudo conectar con el agente."
-    },
     "usage": {
       "title": "Uso de tokens",
       "description": "Tokens usados por las respuestas de WhatsApp, las preguntas de prueba y los borradores. Solo recuentos; aquí no se guarda el contenido de los mensajes.",
@@ -2454,10 +2383,6 @@
     "minutesAgo": "{count, plural, =1 {hace # minuto} other {hace # minutos}}",
     "hoursAgo": "{count, plural, =1 {hace # hora} other {hace # horas}}",
     "daysAgo": "{count, plural, =1 {hace # día} other {hace # días}}"
-  },
-  "Handoff": {
-    "summary": "El agente de IA transfirió la conversación {count, plural, =0 {sin responder} =1 {después de # respuesta} other {después de # respuestas}}.",
-    "lastMessage": " Último mensaje del cliente: “{message}”"
   },
   "Metadata": {
     "description": "CRM de la academia Art Sport para WhatsApp."

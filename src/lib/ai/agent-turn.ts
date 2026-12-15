@@ -1,12 +1,14 @@
-// Validates one model proposal and renders every business-critical sentence
-// on the server (SPEC §6.5, §8.3). Runs under node --experimental-strip-types.
+// Validates one model proposal: the model words offers and quotes, the server checks every time, date, venue
+// and amount in them, and renders every summary (SPEC §6.5, §8.3). Runs under node --experimental-strip-types.
 
 import { DEFAULT_TEMPLATES, renderTemplate, templateError } from './confirmation-template.ts'
+import { checkAmounts, checkOffers, readAmounts, statesFacts, type Plan } from './reply-facts.ts'
 
 export type Language = 'en' | 'zh' | 'ms'
 export interface AgentContext {
   accountId: string
   familyHistory?: import('./reception.ts').Evidence[] | null
+  staffHistory?: { sent_time: string; words: string | null }[] | null
   today: string
   phone: string | null
   memory: { language: Language | null; interest: string | null } | null
@@ -34,8 +36,8 @@ const INTENTS = ['ENQUIRY', 'TRIAL', 'RESCHEDULE', 'CANCEL', 'EXISTING_STUDENT',
 const ACTION_KEYS: Record<string, string[]> = {
   NONE: [],
   STATUS: [],
-  OPTIONS: ['sessions', 'fees', 'extra'],
-  QUOTE: ['class', 'venue', 'extra'],
+  OPTIONS: ['sessions', 'fees'],
+  QUOTE: ['class', 'venue'],
   REQUEST_HANDOFF: ['reason', 'brief'],
   PROPOSE_BOOKING: ['studentName', 'studentAge', 'parentName', 'contactPhone', 'sessionId', 'studentId', 'level', 'notes'],
   PROPOSE_RESCHEDULE: ['bookingId', 'sessionId'],
@@ -109,10 +111,15 @@ const TEXT = {
   },
 }
 
+// A single turn can contain 1,800 sessions. Share ICU formatters, never customer or timetable data.
+const timeZone = 'Asia/Kuala_Lumpur'
+const clock = new Intl.DateTimeFormat('en-GB', { timeZone, hour: 'numeric', minute: '2-digit', hourCycle: 'h23' })
+const slotDay = new Intl.DateTimeFormat('en-CA', { timeZone, weekday: 'long' })
+const slotDate = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' })
+
 /** Clock time in Malaysia as `9am` or `4:30pm`, in every language (the owner wants am/pm, not 上午/下午). */
 export function ampm(iso: string): string {
-  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kuala_Lumpur', hour: 'numeric', minute: '2-digit', hourCycle: 'h23' })
-    .formatToParts(new Date(iso))
+  const parts = clock.formatToParts(new Date(iso))
   const hour = Number(parts.find(p => p.type === 'hour')!.value)
   const minute = parts.find(p => p.type === 'minute')!.value
   return `${hour % 12 || 12}${minute === '00' ? '' : `:${minute}`}${hour < 12 ? 'am' : 'pm'}`
@@ -120,9 +127,8 @@ export function ampm(iso: string): string {
 
 /** How the model sees a session: weekday and am/pm time to offer, the date only for after a weekday is chosen. */
 export function sessionSlot(startAt: string, endAt: string) {
-  const day = (options: Intl.DateTimeFormatOptions) =>
-    new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur', ...options }).format(new Date(startAt))
-  return { weekday: day({ weekday: 'long' }), date: day({ year: 'numeric', month: '2-digit', day: '2-digit' }), time: `${ampm(startAt)}-${ampm(endAt)}` }
+  const start = new Date(startAt)
+  return { weekday: slotDay.format(start), date: slotDate.format(start), time: `${ampm(startAt)}-${ampm(endAt)}` }
 }
 
 export function formatWhen(iso: string, language: Language): string {
@@ -157,13 +163,28 @@ export function checkReplyLanguage(customerText: string, turn: Turn, context?: P
   return turn
 }
 
-function checkedReply(reply: string) {
-  const assertion = reply.normalize('NFKC')
+// An amount in free text. 每月/一堂课 followed by a count of classes, hours or weeks ("每月4堂课") is not a price.
+const PRICE = /(?:RM|MYR|\$)\s*\d|\d\s*(?:令吉|马币|ringgit|MYR|RM)|(?:fees?|price|costs?|yuran|harga|收费|学费|费用|价格)\s*(?:is|are|为|是|:)?\s*\d|(?:每月|一堂课?|每堂)\s*(?:是|为|:)?\s*\d+(?![\d.]|\s*(?:堂|节|次|小时|个|周|天|分钟|岁))/i
+// The model knows venue areas and addresses, never how far anyone lives (a live reply said "车程大约 10 分钟").
+const DISTANCE = /车程|开车.{0,6}分钟|\d\s*(?:公里|km\b)|\bminutes?\s+(?:drive|away)\b|\bminit\s+(?:perjalanan|memandu)\b/i
+
+/** `plans`: the reply may state these amounts, and must state one when `required`; any other is refused. */
+function checkedReply(reply: string, plans?: Plan[], required = false) {
+  let assertion = reply.normalize('NFKC')
     .replace(/\bnot (?:yet )?(confirmed|booked|reserved|cancelled|canceled|rescheduled)\b/gi, '')
     .replace(/(?:还没有|尚未|没有|还没)预约成功/g, '')
-  if (CLAIMS_SUCCESS.test(assertion) || /已.{0,10}(留好|订好|保留|安排)|名额.{0,8}留好/.test(assertion)
-    || /(?:RM|MYR|\$)\s*\d|\d\s*(?:令吉|马币|ringgit|MYR|RM)|(?:fees?|price|costs?|yuran|harga|收费|学费|费用|价格|每月|一堂课)\s*(?:is|are|为|是|:)?\s*\d/i.test(assertion))
-    throw new Error('Invalid reply text')
+    // A question about the past ("Have you booked a trial before?") claims nothing.
+    .replace(/\b(?:have|has|had|did|do|does|were|was|are|is)\s+(?:you|your\s+\w+|he|she|they|we)\s+(?:\w+\s+){0,2}(?:booked|reserved|confirmed|cancell?ed|rescheduled)\b/gi, '')
+    // The academy calling off a class for a reason ("that class was cancelled due to hall closure") is not the customer's booking.
+    .replace(/\b(?:that|the|this)\s+(?:\w+\s+)?(?:class|session|lesson)\s+(?:was|is|has been|got)\s+cancell?ed\s+(?:due to|because)\b/gi, '')
+  if (CLAIMS_SUCCESS.test(assertion) || /已.{0,10}(留好|订好|保留|安排)|名额.{0,8}留好/.test(assertion)) throw new Error('Reply claims a result')
+  if (plans) {
+    checkAmounts(assertion, plans, required)
+    for (const a of readAmounts(assertion)) assertion = assertion.slice(0, a.at) + ' '.repeat(a.end - a.at) + assertion.slice(a.end)
+  }
+  // Left over: an amount in a form the reader does not take ("the fee is 150").
+  if (PRICE.test(assertion)) throw new Error('Reply states a price')
+  if (DISTANCE.test(assertion)) throw new Error('Reply states a distance')
   return reply
 }
 
@@ -233,29 +254,21 @@ export function planTurn(raw: unknown, context: AgentContext): Turn {
       : { zh: '这个号码目前没有已确认的未来试课。', en: 'No upcoming trial is confirmed for this number.', ms: 'Tiada kelas akan datang yang disahkan untuk nombor ini.' }
     return { ...base, reply: [title[language], ...rows.map(b => [b.student, b.class, b.venue, formatWhen(b.startAt, language)].join(' · '))].join('\n') }
   }
-  const extra = () => action.extra ? checkedReply(text(action.extra, 350) ?? '') : ''
+  if (!reply || Array.from(reply).length > 4096) throw new Error('Invalid reply text')
   if (type === 'OPTIONS') {
     if (!Array.isArray(action.sessions) || !action.sessions.length || action.sessions.length > 3 ||
         (action.fees !== undefined && typeof action.fees !== 'boolean')) throw new Error('Invalid options')
     const offers: Offer[] = []
-    const lines = action.sessions.map((ref, i) => {
+    for (const ref of action.sessions) {
       const s = typeof ref === 'string' && /^s[1-9]\d*$/.test(ref) && context.sessions[Number(ref.slice(1)) - 1]
       if (!s || offers.some(x => x.id === s.id) || Date.parse(s.startAt) <= Date.now()) throw new Error('Invalid session option')
       const { id, startAt, endAt, venue, class: cls } = s
       offers.push({ id, startAt, endAt, venue, class: cls })
-      return (i + 1) + '. ' + formatWhen(startAt, language) + ' – ' + ampm(endAt) + ' · ' + venue + ' · ' + cls
-    })
-    if (action.fees) {
-      const seen = new Set<string>()
-      for (const s of offers) {
-        const plans = plansFor(context, s.class, s.venue)
-        if (!plans.length) return { ...base, reply: '', handoff: 'MISSING_INFO' }
-        seen.add([s.venue, s.class, ...plans.map(p => money(p) + ' / ' + cycleName(language, p.cycle))].join(' · '))
-      }
-      lines.push(...seen)
     }
-    lines.push(extra(), { en: 'Which option would you like?', zh: '您想选第几个？', ms: 'Pilihan nombor berapa?' }[language])
-    return { ...base, offers, reply: lines.filter(Boolean).join('\n') }
+    const plans = offers.map(s => plansFor(context, s.class, s.venue))
+    if (action.fees && plans.some(p => !p.length)) return { ...base, reply: '', handoff: 'MISSING_INFO' }
+    checkOffers(reply, offers, context.today)
+    return { ...base, offers, reply: checkedReply(reply, plans.flat(), action.fees === true) }
   }
   if (type === 'QUOTE') {
     const cls = text(action.class, 120)
@@ -263,15 +276,14 @@ export function planTurn(raw: unknown, context: AgentContext): Turn {
     if (!cls || !venue || !context.sessions.some(s => s.class === cls && s.venue === venue)) throw new Error('Unknown class or venue')
     const rows = plansFor(context, cls, venue)
     if (!rows.length) return { ...base, reply: '', handoff: 'MISSING_INFO' }
-    const heading = { zh: '收费', en: 'Fees', ms: 'Yuran' }[language]
-    return { ...base, quoted: { class: cls, venue }, reply: [heading + ' · ' + cls + ' · ' + venue, ...rows.map(p => money(p) + ' / ' + cycleName(language, p.cycle)), extra()].filter(Boolean).join('\n') }
+    return { ...base, quoted: { class: cls, venue }, reply: checkedReply(reply, rows, true) }
   }
-  if (!reply || Array.from(reply).length > 4096) throw new Error('Invalid reply text')
   // Only text that reaches the customer may not claim success; full proposals send the server's summary.
   const own = () => checkedReply(reply)
   if (type === 'NONE') return { ...base, reply: own() }
-  // The model's own friendly line may open a summary; every fact in the summary is rendered here.
-  const lead = reply.length <= 120 && !/[\d\n?？]/.test(reply) && !SOUNDS_DONE.test(reply) && !CLAIMS_SUCCESS.test(reply) ? [reply, ''] : []
+  // The model's own friendly line may open a summary; every fact in the summary is rendered here, and the
+  // summary asks for the yes itself.
+  const lead = reply.length <= 200 && !/[?？]/.test(reply) && !statesFacts(reply) && !SOUNDS_DONE.test(reply) && !CLAIMS_SUCCESS.test(reply) ? [reply, ''] : []
 
   // The model names a session by its short ref (see modelBusiness); real ids are still accepted.
   const ref = /^s([1-9]\d*)$/.exec(String(action.sessionId))
@@ -302,7 +314,7 @@ export function planTurn(raw: unknown, context: AgentContext): Turn {
     if (age !== undefined && !(Number.isInteger(age) && (age as number) >= 2 && (age as number) <= 99)) {
       throw new Error('Invalid age')
     }
-    // Hermes masks numbers it shows the model, so a malformed number falls back to the one we know.
+    // The model sees the WhatsApp number masked (maskPhone), so a malformed number falls back to the one we know.
     const valid = (value: unknown) => {
       const p = value?.toString().replace(/[\s-]/g, '')
       return p && /^\+?[0-9]{8,15}$/.test(p) ? p : undefined

@@ -7,8 +7,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
 import { META_ENABLED } from '@/lib/features'
-import { AgentRuns } from '@/components/agents/agent-runs'
-import { AiUsageCard } from '@/components/agents/ai-usage'
+import { DEFAULT_REPLY_MODEL } from '@/lib/ai/defaults'
 import { ActionButton, usePending } from './action-button'
 import { api, FIELD_CLASS, malaysiaTime } from './api'
 import {
@@ -208,7 +207,10 @@ export function SettingsPanel() {
   useEffect(() => { void api<{ models: string[] }>('/api/academy/models').then(d => d && setModels(d.models)) }, [])
   if (failed) return <p role="alert">Settings unavailable. <Button onClick={() => setRetry(n => n + 1)}>Retry</Button></p>
   if (!form || !saved) return <p role="status" className={muted}>Loading…</p>
+  const primary = form.agent_model || DEFAULT_REPLY_MODEL
+  const duplicate = form.fallback_model === primary
   const save = (section: Section) => runSave(async () => {
+    if (section === 'replies' && duplicate) return
     if (section === 'replies' && form.new_conversation_mode === 'AI' && saved.new_conversation_mode !== 'AI'
       && !window.confirm('Enable automatic AI replies for new conversations?')) return
     const fields = settingsFields(section, form)
@@ -225,7 +227,7 @@ export function SettingsPanel() {
       <section aria-labelledby="ai-replies-title" className={`${card} space-y-4`}>
         <div>
           <h2 id="ai-replies-title" className="text-sm font-medium">WhatsApp AI replies</h2>
-          <p className={help}>Used for automatic replies and for the drafts staff ask for in the Inbox. To try a question, use <Link href="/academy?tab=knowledge_base" className="underline">Knowledge base</Link>.</p>
+          <p className={help}>Applies to automatic replies and Inbox drafts. Test a question in <Link href="/academy?tab=knowledge_base" className="underline">Knowledge base</Link> or check replies and token usage in <Link href="/academy?tab=activity" className="underline">AI activity</Link>.</p>
         </div>
         <div>
           <label className="block text-sm">Extra instructions (optional)
@@ -253,21 +255,25 @@ export function SettingsPanel() {
           <label className="block text-sm">Reply model
             <select aria-describedby="ai-model-help" className={FIELD_CLASS} value={form.agent_model ?? ''}
               onChange={e => setForm({ ...form, agent_model: e.target.value || null, agent_provider: e.target.value ? 'opencode-go' : null })}>
-              <option value="">Default (deepseek-v4.1-flash)</option>
+              <option value="">Default ({DEFAULT_REPLY_MODEL})</option>
               {form.agent_model && !models.includes(form.agent_model) && <option value={form.agent_model}>{form.agent_model}</option>}
               {models.map(m => <option key={m} value={m}>{m}</option>)}
             </select>
           </label>
           <label className="mt-3 block text-sm">Fallback model · OpenCode Go
-            <select className={FIELD_CLASS} value={form.fallback_model ?? ''} onChange={e => setForm({ ...form, fallback_model: e.target.value || null })}>
+            <select className={FIELD_CLASS} value={form.fallback_model ?? ''} aria-invalid={duplicate}
+              aria-describedby="fallback-help" onChange={e => setForm({ ...form, fallback_model: e.target.value || null })}>
               <option value="">Off</option>
-              {models.filter(m => m !== (form.agent_model || 'deepseek-v4.1-flash')).map(m => <option key={m}>{m}</option>)}
+              {form.fallback_model && !models.includes(form.fallback_model) && <option value={form.fallback_model}>{form.fallback_model}</option>}
+              {models.map(m => <option key={m} disabled={m === primary}>{m}</option>)}
             </select>
           </label>
-          <p className={help}>One alternate attempt on rate limits or service errors. Shares the same provider quota.</p>
+          {duplicate
+            ? <p id="fallback-help" role="alert" className="mt-1 text-sm text-destructive">This is now your reply model. Choose another fallback or select Off.</p>
+            : <p id="fallback-help" className={help}>One alternate attempt on rate limits or service errors. Shares the same provider quota.</p>}
           <p id="ai-model-help"  className={help}>Only OpenCode Go models that passed a test here, pictures included, are listed. After saving, try a question in the knowledge base.</p>
         </div>
-        <ActionButton type="submit" pending={saving}>Save</ActionButton>
+        <ActionButton type="submit" disabled={duplicate} pending={saving}>Save</ActionButton>
       </section>
     </form>
     <form onSubmit={e => { e.preventDefault(); void save('coaches') }}>
@@ -304,8 +310,6 @@ export function SettingsPanel() {
       intro={`Sent from 10:00 the day before each trial, in the parent's language, unless the chat is owned by staff or WhatsApp is unavailable.${META_ENABLED ? ' Meta chats outside the service window go to the trial workbench for manual follow-up.' : ''}`}
       value={form.trial_reminder_template} defaults={DEFAULT_REMINDERS} saving={saving} onSave={() => save('reminder')}
       onChange={value => setForm({ ...form, trial_reminder_template: value })} />
-    <AgentRuns />
-    <AiUsageCard />
     </div>
   )
 }

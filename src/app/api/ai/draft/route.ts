@@ -7,8 +7,6 @@ import { getT } from '@/lib/i18n/translate'
 
 const t = getT('Api')
 
-const WAIT_MS = 45_000
-const POLL_MS = 700
 
 const fail = (error: string, status: number, code: string) => NextResponse.json({ error, code }, { status })
 
@@ -69,26 +67,13 @@ export async function POST(request: Request) {
     const queued = await db
       .from('ai_test_questions')
       .insert({ account_id: accountId, created_by: userId, question: 'Inbox draft', conversation_id: conversationId,
-        ...(body.async === true && { draft_version: version(conversation) }) })
+        draft_version: version(conversation) })
       .select('id')
       .single()
     if (queued.error || !queued.data) return fail('The AI could not write a draft. Try again.', 500, 'draft_failed')
 
-    if (body.async === true) return NextResponse.json({ job: queued.data.id }, { status: 202 })
-    let answer: { status: string; reply: string | null; handoff: string | null } | null = null
-    const deadline = Date.now() + WAIT_MS
-    while (Date.now() < deadline && answer?.status !== 'DONE' && answer?.status !== 'FAILED') {
-      await new Promise((resolve) => setTimeout(resolve, POLL_MS))
-      const read = await db.from('ai_test_questions').select('status, reply, handoff').eq('id', queued.data.id).maybeSingle()
-      answer = read.data
-    }
-    await db.from('ai_test_questions').delete().eq('id', queued.data.id)
-
-    if (answer?.reply) return NextResponse.json({ draft: answer.reply })
-    if (answer?.handoff) return fail(`The AI would pass this chat to a person (${answer.handoff}). Please write the reply yourself.`, 422, 'handoff')
-    return answer?.status === 'FAILED'
-      ? fail('The AI could not write a draft. Try again.', 502, 'draft_failed')
-      : fail('The AI took too long. Check that the reply worker is running.', 504, 'draft_timeout')
+    // The composer polls GET below for the answer.
+    return NextResponse.json({ job: queued.data.id }, { status: 202 })
   } catch (err) {
     return toErrorResponse(err)
   }

@@ -4,6 +4,7 @@ import { buildConversationContext } from './context'
 import { pendingPictures } from './pending-media'
 import { processNextConversation, modelBusiness } from './conversation-worker'
 import { planTurn } from './agent-turn'
+import { ModelHttpError, RejectedOutput } from './reply-model'
 
 vi.mock('./context.ts', () => ({ buildConversationContext: vi.fn() }))
 vi.mock('./pending-media.ts', () => ({ pendingPictures: vi.fn() }))
@@ -121,6 +122,20 @@ describe('conversation worker', () => {
     expect(called().at(-1)).toBe('fail_conversation_work')
   })
 
+  it.each([
+    ['zh', new RejectedOutput('Not JSON'), 'AI_INVALID_OUTPUT', 2],
+    ['ms', new ModelHttpError(402), 'AI_UNAVAILABLE', 1],
+  ] as const)('keeps the %s language on a direct model handoff', async (language, error, handoff, attempts) => {
+    answers.get_agent_context = { data: { ...context, memory: { language, interest: null } } }
+    const generate = vi.fn().mockRejectedValue(error)
+    await expect(processNextConversation(db, generate)).resolves.toBe('handoff')
+    expect(generate).toHaveBeenCalledTimes(attempts)
+    expect(rpc).toHaveBeenLastCalledWith('apply_agent_turn', {
+      ...args, p_turn: { reply: '', language, interest: null, handoff },
+    })
+    expect(called()).not.toContain('fail_conversation_work')
+  })
+
   it('does not retry an ambiguous write in the same turn', async () => {
     const error = new Error('connection ended')
     answers.apply_agent_turn = { error }
@@ -135,9 +150,10 @@ it('merges sessions per venue, weekday and time, and planTurn resolves the short
   const full = { ...context, sessions: [at('uuid-a', '2099-01-03'), at('uuid-b', '2099-01-10')],
     draft: { action: 'CREATE', status: 'COLLECTING', fields: { sessionId: 'uuid-b' } } }
   const seen = modelBusiness(full, [])
-  expect(seen.sessions).toEqual([{ class: 'Basic', minAge: null, maxAge: null, venue: 'Hall A', weekday: 'Saturday', time: '9am-11am', coach: null,
+  // Empty fields are left out: a missing age range or coach reads the same to the model and costs nothing.
+  expect(seen.sessions).toEqual([{ class: 'Basic', venue: 'Hall A', weekday: 'Saturday', time: '9am-11am',
     dates: { '2099-01-03': 's1', '2099-01-10': 's2' } }])
-  expect(seen.venues).toEqual([{ venue: 'Hall A', area: 'BM', address: null, maps: null }])
+  expect(seen.venues).toEqual([{ venue: 'Hall A', area: 'BM' }])
   expect(seen.draft?.fields.sessionId).toBe('s2')
   const turn = planTurn({ reply: 'ok', intent: 'TRIAL', language: 'en', action: { type: 'PROPOSE_BOOKING', studentName: 'A', studentAge: 20, sessionId: 's2' } },
     { ...full, phone: '+60123456789' })
@@ -147,7 +163,8 @@ it('merges sessions per venue, weekday and time, and planTurn resolves the short
 it('sends each price list once, with the venues that charge it', () => {
   const price = (venue: string | null, amount: number) => ({ class: 'Basic', venue, amount, currency: 'MYR', cycle: 'single class' })
   const seen = modelBusiness({ ...context, pricing: [price('Hall B', 40), price('Hall A', 40), price('Hall C', 60), price(null, 40)] }, [])
-  const one = (amount: number) => [{ class: 'Basic', amount, currency: 'MYR', cycle: 'single class' }]
+  // RM is left out; the rules tell the model to write RM.
+  const one = (amount: number) => [{ class: 'Basic', amount, cycle: 'single class' }]
   expect(seen.pricing).toEqual(expect.arrayContaining([
     { venues: ['Hall A', 'Hall B'], prices: one(40) }, { venues: ['Hall C'], prices: one(60) }, { venues: null, prices: one(40) },
   ]))

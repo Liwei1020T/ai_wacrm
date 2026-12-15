@@ -79,7 +79,7 @@ export function ReceptionDetail({
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[85dvh] overflow-y-auto text-sm">
           <DialogHeader>
-            <DialogTitle>{attempt ? 'Review sent reply' : 'Handoff brief'}</DialogTitle>
+            <DialogTitle>{attempt ? 'Review reply' : 'Handoff brief'}</DialogTitle>
             <DialogDescription>
               {attempt
                 ? 'Conversation at send time · current records below'
@@ -108,7 +108,7 @@ export function ReceptionDetail({
                   <b>Latest request</b> {request?.words || 'Check attachments in chat'}
                 </p>
                 <p>
-                  <b>{attempt ? 'Sent reply' : 'Last public reply'}</b>{' '}
+                  <b>{attempt ? 'Reply text' : 'Last public reply'}</b>{' '}
                   {attempt ? data.reply : answer?.words || 'None recorded'}
                 </p>
               </div>
@@ -149,11 +149,11 @@ export function ReceptionDetail({
                 )}
               </section>
               <details>
-                <summary className="cursor-pointer">Recent text messages ({messages.length})</summary>
+                <summary className="min-h-10 cursor-pointer rounded-sm py-2 focus-visible:outline-2 focus-visible:outline-ring">Recent text messages ({messages.length})</summary>
                 {messages.map((m) => (
                   <p key={m.id} className="my-2 break-words">
-                    <button
-                      className="underline"
+                    {attempt ? <span className="text-muted-foreground">{malaysiaTime(m.at)} · {m.actor}</span> : <button
+                      className="min-h-10 underline"
                       onClick={() => {
                         const el = document.getElementById('chat-message-' + m.id)
                         if (!el) {
@@ -165,7 +165,7 @@ export function ReceptionDetail({
                       }}
                     >
                       {malaysiaTime(m.at)} · {m.actor}
-                    </button>{' '}
+                    </button>}{' '}
                     {m.words}
                   </p>
                 ))}
@@ -178,10 +178,10 @@ export function ReceptionDetail({
               {data.attempt && (
                 <>
                   {attempt && (
-                    <label>
+                    <label className="flex flex-wrap items-center gap-2">
                       Primary finding · {100 - penalties[category]}/100
                       <select
-                        className="bg-background ml-2 rounded border p-1"
+                        className="bg-background rounded border p-1"
                         value={category}
                         onChange={(e) => choose(e.target.value as Category)}
                       >

@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { Suspense } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useAuth } from "@/hooks/use-auth";
 import { LogOut, Menu, Settings as SettingsIcon, User } from "lucide-react";
 import {
@@ -31,12 +32,21 @@ const pageTitles: Record<string, string> = {
   "/settings": "settings",
 };
 
+/** Academy tabs shown under the sidebar's AI Assistant (admin only). */
+export const AI_TABS = ["activity", "settings", "knowledge_base", "knowledge"];
+
 export function getPageTitleKey(pathname: string): string {
   if (pageTitles[pathname]) return pageTitles[pathname];
   const match = Object.entries(pageTitles).find(([path]) =>
     pathname.startsWith(path),
   );
   return match ? match[1] : "dashboard";
+}
+
+// Search params need a Suspense boundary; the plain title renders until they are known.
+function PageTitle({ pathname, title }: { pathname: string; title: string }) {
+  const tab = useSearchParams().get("tab") ?? "";
+  return pathname === "/academy" && AI_TABS.includes(tab) ? "AI Assistant" : title;
 }
 
 interface HeaderProps {
@@ -69,7 +79,7 @@ export function Header({ onOpenSidebar }: HeaderProps) {
           <Menu className="h-5 w-5" />
         </button>
         <h1 className="truncate text-base font-semibold text-foreground sm:text-lg">
-          {t(titleKey as string)}
+          <Suspense fallback={t(titleKey as string)}><PageTitle pathname={pathname} title={t(titleKey as string)} /></Suspense>
         </h1>
       </div>
 

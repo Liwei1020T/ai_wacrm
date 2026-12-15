@@ -1,9 +1,9 @@
 // Synthetic model evaluation only. No CRM, storage, contact or sender access.
-import { createHermesReply } from '../../src/lib/ai/hermes-reply.ts'
+import { createReplyModel } from '../../src/lib/ai/reply-model.ts'
 import { receptionHints, modelBusiness, scopeBusiness, MODEL_TIMEOUT_MS } from '../../src/lib/ai/conversation-worker.ts'
 import { planTurn, checkReplyLanguage, type AgentContext, type Turn } from '../../src/lib/ai/agent-turn.ts'
 
-const generate = createHermesReply(process.env.HERMES_API_URL!, process.env.API_SERVER_KEY!)
+const generate = createReplyModel(process.env.OPENCODE_GO_API_KEY!)
 const base: AgentContext = {
   today: '2099-01-01', accountId: 'synthetic', phone: null, draft: null, students: [], bookings: [], memory: null,
   sessions: ['03','10'].map(day => ({ id: day, area: 'Test Area', venue: 'Test Hall', class: 'Basic',
@@ -44,7 +44,7 @@ for (const [name, content, accepts, extra] of cases) {
     console.log(name, pass ? 'PASS' : 'FAIL', Date.now()-start, tokens, prompt, turn.handoff ?? turn.draft?.action ?? 'reply')
   } catch (e) {
     process.exitCode = 1
-    console.log(name, 'ERROR', Date.now()-start, tokens, e instanceof Error ? e.name : 'error')
+    console.log(name, 'ERROR', Date.now()-start, tokens, e instanceof Error ? e.message.slice(0, 80) : 'error') // synthetic input only
     if (/HTTP (401|402|403|429)/.test(String(e))) break
   }
 }

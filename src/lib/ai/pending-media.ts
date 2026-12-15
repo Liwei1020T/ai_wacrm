@@ -7,7 +7,7 @@ import { ATTACHMENT_NOTE, VOICE_MARK } from '../whatsapp/waha-events.ts'
 const UNREADABLE = new Set(['video', 'document'])
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
 const MAX_IMAGES = 3 // shortcut: only the newest three; raise if parents often send more at once
-// All together. Hermes refuses requests over 10 MB, and 5.9 MB already took 27 s of the 45 s timeout.
+// All together. Hermes refused requests over 10 MB, and 5.9 MB already took 27 s of the 45 s model timeout.
 const MAX_TOTAL_BYTES = 4_000_000
 // One turn answers the unanswered messages sent close together, not a voice note from last week.
 const BATCH_MS = 2 * 60_000

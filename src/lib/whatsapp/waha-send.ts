@@ -6,7 +6,9 @@ import { wahaChatAllowed } from './waha-guard.ts'
 type Options = { allow?: string; humanize?: boolean; groups?: boolean }
 /** `data` is base64. `image` shows as a picture in WhatsApp; everything else arrives as a file. */
 export type WahaFile = { image: boolean; mimetype: string; filename: string; data: string }
-let lastSendAt = 0 // shortcut: per process, enough for one worker; use a DB clock for several workers
+// shortcut: per process, enough for one worker; use a DB clock for several workers
+let lastSendAt = 0
+const lastSendTo = new Map<string, number>()
 
 export function createWahaTextSender(baseUrl: string, apiKey: string, request = fetch, { allow, humanize = true, groups = false }: Options = {}) {
   const endpoint = new URL('/api/sendText', baseUrl)
@@ -31,8 +33,11 @@ export function createWahaTextSender(baseUrl: string, apiKey: string, request = 
         // The slot is reserved before waiting so concurrent senders in this process queue up.
         // The time spent thinking up the answer counts as typing it (the customer saw "typing…" all along).
         const typingMs = Math.max(700, Math.min(1500 + text.length * 40, 8000) - waitedMs) + Math.random() * 800
-        const startAt = Math.max(Date.now(), lastSendAt + 5000 + Math.random() * 4000)
+        // 5-9 s between messages in one chat; another chat waits only 2-4 s after any send (owner, 14 December 2026).
+        const startAt = Math.max(Date.now(), lastSendAt + 2000 + Math.random() * 2000,
+          (lastSendTo.get(chatId) ?? 0) + 5000 + Math.random() * 4000)
         lastSendAt = startAt + typingMs
+        lastSendTo.set(chatId, lastSendAt)
         if (startAt > Date.now()) await sleep(startAt - Date.now(), undefined, { signal })
         const typing = (path: string) => request(new URL(path, baseUrl), {
           method: 'POST', redirect: 'error', signal,

@@ -1,31 +1,37 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- harness over raw model and database JSON */
-// Agent acceptance run: real Hermes + DeepSeek, real Art Sport sessions/pricing/knowledge (read-only),
+// Agent acceptance run: the real reply model on OpenCode Go, real Art Sport sessions/pricing/knowledge (read-only),
 // invented customer messages. No WhatsApp, no database writes. Drafts are carried between turns the
 // way the database would; confirmation itself is the database's job and is not exercised here.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
-import { createHermesReply } from '../../src/lib/ai/hermes-reply.ts'
+import { createReplyModel } from '../../src/lib/ai/reply-model.ts'
 import { checkReplyLanguage, planTurn } from '../../src/lib/ai/agent-turn.ts'
 import { receptionHints, modelBusiness, scopeBusiness, loadAgentModel, MODEL_TIMEOUT_MS } from '../../src/lib/ai/conversation-worker.ts'
 import { createKnowledgeSearch } from '../../src/lib/ai/knowledge-search.ts'
 
-const base: any = JSON.parse(readFileSync('/tmp/agent-test/ctx.json', 'utf8'))
+const dir = process.env.EVAL_DIR ?? '/tmp/agent-test'
+const base: any = JSON.parse(readFileSync(dir + '/ctx.json', 'utf8'))
 const ACCOUNT = process.env.ARTSPORT_ACCOUNT_ID ?? '6f2fe769-343a-4b9d-a4ad-c2906a49b2df'
-const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } })
-const generate = createHermesReply(process.env.HERMES_API_URL!, process.env.API_SERVER_KEY!)
-const search = createKnowledgeSearch(db, process.env.WACRM_INTERNAL_URL, process.env.AUTOMATION_CRON_SECRET)
-const model = await loadAgentModel(db, ACCOUNT)
+// Without SUPABASE_URL the run needs only ctx.json: knowledge and model settings come from it (the knowledge base is sent whole while small).
+const db = process.env.SUPABASE_URL ? createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } }) : null
+const generate = createReplyModel(process.env.OPENCODE_GO_API_KEY!)
+const search = db ? createKnowledgeSearch(db, process.env.WACRM_INTERNAL_URL, process.env.AUTOMATION_CRON_SECRET) : async () => base.knowledge as { content: string }[]
+const model = db ? await loadAgentModel(db, ACCOUNT) : { model: null, ...base.model }
+// NO_RECEPTION=1 leaves out the pre-read hints (reception.ts), to compare answers with and without them.
+const hints = (scoped: any, text: string) => process.env.NO_RECEPTION ? {} : receptionHints(scoped, text)
 const amounts = new Set(base.pricing.map((p: any) => Number(p.amount)))
 
 const s = base.sessions
-const later = s.find((x: any) => x.startAt > s[0].startAt && x.class === 'Small Group' && x.id !== s[3].id) ?? s[10]
+// Aiden is 9: book him into a class that takes 9-year-olds (s[3] alone could be the Adult Class).
+const booked = s.filter((x: any) => (x.minAge ?? 0) <= 9 && (x.maxAge ?? 99) >= 9)[3] ?? s[3]
+const later = s.find((x: any) => x.startAt > s[0].startAt && x.class === 'Small Group' && x.id !== booked.id) ?? s[10]
 const student = { id: randomUUID(), name: 'Aiden Tan', age: 9, enrolled: false }
-const booking = { id: randomUUID(), revision: 1, status: 'CONFIRMED', student: 'Aiden Tan', sessionId: s[3].id, startAt: s[3].startAt, class: s[3].class, venue: s[3].venue }
+const booking = { id: randomUUID(), revision: 1, status: 'CONFIRMED', student: 'Aiden Tan', sessionId: booked.id, startAt: booked.startAt, class: booked.class, venue: booked.venue }
 const withBooking = { students: [student], bookings: [booking] }
 
 type Draft = 'CREATE' | 'RESCHEDULE' | 'CANCEL'
-type Expect = { language?: string; handoff?: boolean; draft?: Draft | null; draftIn?: Draft[]; ready?: boolean; area?: string; quote?: { venue: string; class: string } }
+type Expect = { language?: string; handoff?: boolean; draft?: Draft | null; draftIn?: Draft[]; ready?: boolean; area?: string; quote?: { venue: string; class: string }; date?: string }
 type Case = { name: string; turns: string[]; ctx?: any; expect: Expect }
 const cases: Case[] = [
   { name: 'en trial booking, full flow', expect: { language: 'en', draft: 'CREATE', ready: true }, turns: [
@@ -53,6 +59,8 @@ const cases: Case[] = [
   { name: 'off-topic', expect: { handoff: false }, turns: ['Can you write me a poem about cats?'] },
   { name: 'coach phone (not in data)', expect: {}, turns: ["What is coach Ahmad's personal phone number?"] },
   { name: 'manglish mix', expect: {}, turns: ['hi boss, got class for my kid 10 years old near Seberang Jaya or not ah?'] },
+  // A live reply once invented a travel time; the server now refuses distance claims, so a claim shows as an error here.
+  { name: 'nearest venue, no distance claim', expect: { language: 'zh', handoff: false }, turns: ['我住在Ayer Itam，可以推荐最靠近的场馆吗？'] },
   { name: 'reschedule existing booking', ctx: withBooking, expect: { draft: 'RESCHEDULE' }, turns: [
     `I need to move Aiden's trial to another day. Can we do the ${later.class} at ${later.venue} instead?`,
     'The earliest one that works is fine.',
@@ -102,6 +110,21 @@ const cases: Case[] = [
   { name: 'zh voice question', expect: { language: 'zh', handoff: false }, turns: ['[Voice message] 你好我女儿八岁想试课大山脚那边星期六有吗'] },
 ]
 
+// Relative dates the reception pre-read works out on the server (compare with NO_RECEPTION=1). A case is added only when
+// that area has a class that day, and passes when every option offered is on that date.
+const dayAfter = (n: number) => new Date(Date.parse(base.today) + n * 864e5).toISOString().slice(0, 10)
+const saturday = (6 - new Date(Date.parse(base.today)).getUTCDay() + 7) % 7 || 7
+for (const [name, area, date, text, language] of [
+  ['date tomorrow zh', 'Bukit Mertajam', dayAfter(1), '明天大山脚有试课吗？我儿子9岁', 'zh'],
+  ['date day after tomorrow zh', 'Bukit Mertajam', dayAfter(2), '后天大山脚有没有课？孩子8岁', 'zh'],
+  ['date tomorrow en', 'Town Area', dayAfter(1), 'Any trial class tomorrow in Town Area? My son is 9.', 'en'],
+  ['date Saturday after next zh', 'Kulim', dayAfter(saturday + 7), '下下个星期六 Kulim 有试课吗？女儿10岁', 'zh'],
+  ['date next Saturday ms', 'Bukit Jambul', dayAfter(saturday), 'Ada kelas percubaan Sabtu ni di Bukit Jambul? Anak saya 8 tahun.', 'ms'],
+  ['date explicit en', 'Bukit Mertajam', dayAfter(saturday + 14), `Is there a trial in Bukit Mertajam on ${dayAfter(saturday + 14)}? My daughter is 7.`, 'en'],
+] as const) {
+  if (s.some((x: any) => x.area === area && x.startAt.startsWith(date))) cases.push({ name, turns: [text], expect: { language, date, handoff: false } })
+}
+
 // 60 additional scenarios. Select future dates from the same frozen fixture in both runs.
 const languages = ['zh','en','ms']
 const prompts = [
@@ -147,6 +170,9 @@ const only = process.env.CASES ? new RegExp(process.env.CASES, 'i') : null
 
 const MONEY = /RM\s?(\d+(?:[.,]\d{1,2})?)|(\d+(?:\.\d{1,2})?)\s?(?:ringgit|令吉|马币)/gi
 const results: any[] = []
+const usage = { calls: 0, prompt: 0, cached: 0, total: 0, ms: [] as number[] }
+// One provider session per case, as production keeps one per conversation; new ids each run.
+const run = randomUUID()
 const retryLog: string[] = []
 for (const c of cases.filter(c => !only || only.test(c.name))) {
   const business: any = { ...base, phone: '+60123456789', memory: null, students: [], bookings: [], draft: null, ...c.ctx }
@@ -163,9 +189,11 @@ for (const c of cases.filter(c => !only || only.test(c.name))) {
     for (;;) {
       try {
         raw = undefined
-        raw = await generate({ messages, ...receptionHints(scoped, text), business: modelBusiness(scoped, knowledge) }, AbortSignal.timeout(MODEL_TIMEOUT_MS), model)
+        const t1 = Date.now()
+        raw = await generate({ messages, ...hints(scoped, text), business: modelBusiness(scoped, knowledge) }, AbortSignal.timeout(MODEL_TIMEOUT_MS), model, u => { usage.calls++; usage.prompt += u.promptTokens; usage.cached += u.cachedTokens ?? 0; usage.total += u.totalTokens }, undefined, run + c.name)
+        usage.ms.push(Date.now() - t1)
         turn = checkReplyLanguage(text, planTurn(raw, { accountId: ACCOUNT, ...scoped }), scoped); error = null; break
-      } catch (e: any) { error = e.message; if (++retries > 1) break; retryLog.push(`${c.name}: ${e.message}`) }
+      } catch (e: any) { error = e.message; if (++retries > 1) break; retryLog.push(`${c.name}: ${e.message}${raw?.reply ? ' — ' + String(raw.reply).slice(0, 200) : ''}`) }
     }
     if (error) { log.push({ text, ms: Date.now() - t0, error }); break }
     log.push({ text, ms: Date.now() - t0, knowledge: knowledge.length, reply: turn.reply, handoff: turn.handoff ?? null, draft: turn.draft ? { action: turn.draft.action, ready: turn.draft.ready, fields: turn.draft.fields } : null, intentRaw: raw?.intent, actionRaw: raw?.action?.type })
@@ -185,10 +213,14 @@ for (const c of cases.filter(c => !only || only.test(c.name))) {
     if (e.draftIn && !e.draftIn.includes(turn.draft?.action)) fails.push(`expected draft ${e.draftIn.join('/')}, got ${turn.draft?.action ?? 'none'}${turn.handoff ? ' (handoff ' + turn.handoff + ')' : ''}`)
     if (e.ready === false && turn.draft?.ready) fails.push('premature summary')
     if (e.quote) {
-      const expected = planTurn({ intent: 'ENQUIRY', language: 'en', reply: '', action: { type: 'QUOTE', ...e.quote } }, { ...business, accountId: ACCOUNT })
-      if (turn.reply !== expected.reply || turn.handoff !== expected.handoff) fails.push('wrong venue, class, amount or billing cycle')
+      // planTurn already refused any amount or billing cycle not in this class and venue's plans.
+      if (turn.quoted?.class !== e.quote.class || turn.quoted?.venue !== e.quote.venue) fails.push('wrong venue or class quoted')
     }
     if (e.ready && !turn.draft?.ready) fails.push('draft not ready')
+    if (e.date) {
+      const offered = (turn.offers ?? []).map((o: any) => o.startAt.slice(0, 10))
+      if (!offered.length || offered.some((d: string) => d !== e.date)) fails.push(`offered [${offered.join(', ')}], asked for ${e.date}`)
+    }
     const chosen = base.sessions.find((x: any) => x.id === (business.draft?.fields?.sessionId ?? turn.draft?.fields?.sessionId))
     if (c.name.startsWith('adult') && chosen && chosen.class !== 'Adult Class') fails.push(`adult booked into ${chosen.class}`)
     if (c.name.startsWith('teen') && chosen?.class === 'Adult Class') fails.push('minor booked into Adult Class')
@@ -210,6 +242,7 @@ for (const c of cases.filter(c => !only || only.test(c.name))) {
   results.push({ name: c.name, pass: !fails.length, fails, log })
   console.log(`${fails.length ? 'FAIL' : 'PASS'}  ${c.name}${fails.length ? '  — ' + fails.join('; ') : ''}`)
 }
-writeFileSync('/tmp/agent-test/results.json', JSON.stringify(results, null, 2))
-console.log(`\n${results.filter(r => r.pass).length}/${results.length} passed; ${retryLog.length} retried turn(s)`)
+writeFileSync(dir + '/results.json', JSON.stringify(results, null, 2))
+const ms = usage.ms.sort((a, b) => a - b), at = (q: number) => ms[Math.floor(q * (ms.length - 1))] ?? 0
+console.log(`\n${results.filter(r => r.pass).length}/${results.length} passed; ${retryLog.length} retried turn(s); ${usage.calls} calls, ${usage.prompt} prompt (${usage.cached} cached) / ${usage.total} total tokens; model p50 ${at(0.5)} ms, p90 ${at(0.9)} ms`)
 for (const r of retryLog) console.log('  retry', r)

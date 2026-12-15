@@ -7,6 +7,7 @@ import {
 } from '@/lib/ai/confirmation-template'
 
 import { REPLY_MODELS } from '@/lib/academy/reply-models'
+import { DEFAULT_REPLY_MODEL } from '@/lib/ai/defaults'
 import { sections, settingsFields, type Section } from '@/lib/academy/settings-sections'
 
 const DEFAULTS = { new_conversation_mode: 'HUMAN', daily_ai_turn_limit: null, coach_template_name: null, coach_template_language: 'en_US', coach_group_chat_id: null, agent_provider: null, fallback_model: null, agent_model: null, agent_instructions: null }
@@ -62,7 +63,7 @@ export async function PUT(request: Request) {
     const group = String(body?.coach_group_chat_id ?? '').trim()
     const model = String(body?.agent_model ?? '').trim()
     const fallback = String(body?.fallback_model ?? '').trim()
-    if (fallback && (!REPLY_MODELS.includes(fallback) || fallback === (model || 'deepseek-v4.1-flash'))) {
+    if (fallback && (!REPLY_MODELS.includes(fallback) || fallback === (model || DEFAULT_REPLY_MODEL))) {
       return NextResponse.json({ error: 'Select a different approved fallback model' }, { status: 400 })
     }
     const provider = model ? String(body?.agent_provider ?? '') : ''
@@ -70,7 +71,8 @@ export async function PUT(request: Request) {
     if (instructions.length > 4000) {
       return NextResponse.json({ error: 'AI instructions are limited to 4000 characters' }, { status: 400 })
     }
-    if (model && (!['deepseek', 'opencode-go'].includes(provider) || !/^[A-Za-z0-9._:/-]{1,100}$/.test(model))) {
+    // The worker sends every model to OpenCode Go (src/lib/ai/reply-model.ts).
+    if (model && (provider !== 'opencode-go' || !/^[A-Za-z0-9._:/-]{1,100}$/.test(model))) {
       return NextResponse.json({ error: 'Choose a provider and a valid model id' }, { status: 400 })
     }
     if (!['AI', 'HUMAN'].includes(body?.new_conversation_mode) || (limit !== null && (!Number.isInteger(limit) || limit < 0 || limit > 100000))

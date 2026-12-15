@@ -29,6 +29,7 @@ export const PANEL_HEADER_CLASS = 'flex flex-wrap items-center gap-2 border-b bo
 export const FIELD_CLASS =
   'h-9 w-full rounded-lg border border-input bg-card px-2.5 text-sm text-foreground outline-none focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-primary'
 
-export const malaysiaTime = (iso: string) => new Intl.DateTimeFormat('en-GB', {
+const malaysiaClock = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Kuala_Lumpur', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit',
-}).format(new Date(iso))
+})
+export const malaysiaTime = (iso: string) => malaysiaClock.format(new Date(iso))
