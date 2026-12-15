@@ -1,9 +1,7 @@
-import { enUS, es, ko, ptBR } from 'date-fns/locale';
+import { enUS } from 'date-fns/locale';
 import type { Locale } from 'date-fns';
 
-const dateLocales: Record<string, Locale> = { en: enUS, pt: ptBR, es, ko };
-
-/** Match date-fns labels to the app catalogue, including Brazilian Portuguese. */
-export function getDateLocale(locale: string): Locale {
-  return dateLocales[locale] ?? enUS;
+/** date-fns labels for the app catalogue. The UI ships in English only (owner decision 2026-12-15). */
+export function getDateLocale(_locale: string): Locale {
+  return enUS;
 }
