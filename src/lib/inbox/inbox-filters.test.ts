@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { Conversation } from "@/types";
 import {
   applyInboxFilter,
+  inboxSortAt,
+  sortInbox,
   isAwaitingReply,
   isWindowClosing,
   parseInboxFilter,
@@ -119,5 +121,19 @@ describe("needs staff and WAHA", () => {
     const closing = new Date(NOW - 23 * 60 * 60 * 1000).toISOString();
     const list = ["meta", "waha"].map((id) => conv(id, { contact_id: id, last_inbound_at: closing }));
     expect(applyInboxFilter(list, "expiring", NOW, new Set(["waha"])).map((c) => c.id)).toEqual(["meta"]);
+  });
+});
+
+describe("sortInbox", () => {
+  const row = (id: string, last_message_at: string | null, last_inbound_at: string | null) =>
+    ({ id, created_at: "2026-01-01T00:00:00Z", last_message_at, last_inbound_at } as Conversation);
+  const rows = [row("b", "2026-12-15T10:00:00Z", "2026-12-15T08:00:00Z"), row("a", "2026-12-15T10:00:00+00:00", "2026-12-15T09:00:00Z"), row("c", null, null)];
+
+  it("puts newest activity first, ties by id descending, like the database", () => {
+    expect(sortInbox(rows, "all").map((c) => c.id)).toEqual(["b", "a", "c"]);
+  });
+  it("puts the longest wait first for waiting filters", () => {
+    expect(sortInbox(rows, "waiting").map((c) => c.id)).toEqual(["c", "b", "a"]);
+    expect(inboxSortAt(rows[2], "waiting")).toBe("2026-01-01T00:00:00Z");
   });
 });

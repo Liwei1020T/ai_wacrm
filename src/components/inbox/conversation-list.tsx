@@ -1,13 +1,13 @@
 "use client";
 
-import { Fragment, useState, useEffect, useCallback, useMemo, useRef, useSyncExternalStore } from "react";
+import { Fragment, useState, useEffect, useCallback, useMemo, useRef, useSyncExternalStore, type Dispatch, type SetStateAction } from "react";
 import { createClient } from "@/lib/supabase/client";
 import {
   CONVERSATION_SELECT,
   matchesContactFilters,
   normalizeConversations,
 } from "@/lib/inbox/conversations";
-import { applyInboxFilter, needsStaff, type InboxFilter } from "@/lib/inbox/inbox-filters";
+import { applyInboxFilter, inboxSortAt, needsStaff, sortInbox, type InboxFilter } from "@/lib/inbox/inbox-filters";
 import { handoffReasonText } from "@/lib/inbox/handoff-reason";
 import { phoneSearchTerms } from "@/lib/contacts/search-filter";
 import { cn } from "@/lib/utils";
@@ -37,7 +37,7 @@ interface ConversationListProps {
   activeConversationId: string | null;
   onSelect: (conversation: Conversation) => void;
   conversations: Conversation[];
-  onConversationsLoaded: (conversations: Conversation[]) => void;
+  onConversationsLoaded: Dispatch<SetStateAction<Conversation[]>>;
   /**
    * Increment to force the fetch effect below to refire. The parent
    * bumps this on realtime reconnect / tab visibility → visible so the
@@ -47,6 +47,8 @@ interface ConversationListProps {
   resyncToken?: number;
   initialFilter?: InboxFilter;
 }
+
+const PAGE_SIZE = 50;
 
 const STATUS_COLORS: Record<ConversationStatus, string> = {
   open: "bg-primary",
@@ -125,7 +127,6 @@ export function ConversationList({
   }, []);
   const [loadError, setLoadError] = useState(false);
   const [retry, setRetry] = useState(0);
-  const [loading, setLoading] = useState(true);
   const [wahaContacts, setWahaContacts] = useState<ReadonlySet<string>>(() => new Set());
   // Contact-based filters (issue #272). Tags use OR logic (a conversation
   // matches if its contact carries any selected tag), consistent with
@@ -174,48 +175,103 @@ export function ConversationList({
     onConversationsLoadedRef.current = onConversationsLoaded;
   });
 
+  // Without this list the 24-hour filter just includes WAHA chats, so a failure is not shown.
   useEffect(() => {
-    const supabase = createClient();
     let cancelled = false;
-
-    // Without this list the 24-hour filter just includes WAHA chats, so a failure is not shown.
-    void supabase.rpc("waha_contact_ids").then(({ data }) => {
+    void createClient().rpc("waha_contact_ids").then(({ data }) => {
       if (!cancelled && Array.isArray(data)) setWahaContacts(new Set(data as string[]));
     });
+    return () => { cancelled = true; };
+  }, [resyncToken]);
 
-    (async () => {
-      const { data, error } = await supabase
-        .from("conversations")
-        .select(CONVERSATION_SELECT)
-        .order("last_message_at", { ascending: false });
+  // The database pages the list (migration 135); the browser only filters and sorts what it holds, so realtime
+  // changes show at once. Typing waits a moment before asking the server.
+  const [textSearch, setTextSearch] = useState("");
+  useEffect(() => {
+    const id = window.setTimeout(() => setTextSearch(phone ? "" : search.trim()), 250);
+    return () => window.clearTimeout(id);
+  }, [phone, search]);
+  const listParams = useMemo(() => ({ filter, tagIds: selectedTagIds, company: selectedCompany, query: textSearch }),
+    [filter, selectedTagIds, selectedCompany, textSearch]);
+  const listKey = JSON.stringify(listParams);
+  const [loadedKey, setLoadedKey] = useState("");
+  const loading = loadedKey !== listKey;
+  const [cursor, setCursor] = useState<{ at: string; id: string } | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreFailed, setMoreFailed] = useState(false);
+  // How many rows the current list holds, so a resync reloads all of them; and which request is current.
+  const loadedRef = useRef({ key: "", count: 0 });
+  const requestRef = useRef(0);
 
-      if (cancelled) return;
+  const fetchPage = useCallback(async (params: typeof listParams, after: { at: string; id: string } | null, limit: number) => {
+    const { data, error } = await createClient()
+      .rpc("inbox_conversations", {
+        p_filter: params.filter, p_tag_ids: params.tagIds, p_company: params.company, p_query: params.query || null,
+        p_after_at: after?.at ?? null, p_after_id: after?.id ?? null, p_limit: limit,
+      })
+      .select(CONVERSATION_SELECT);
+    if (error) {
+      // Supabase errors have non-enumerable properties — log fields explicitly
+      console.error("Failed to fetch conversations:", { message: error.message, details: error.details, hint: error.hint, code: error.code });
+      return null;
+    }
+    const rows = normalizeConversations(data ?? []);
+    const last = rows.at(-1);
+    return { rows, next: rows.length === limit && last ? { at: inboxSortAt(last, params.filter), id: last.id } : null };
+  }, []);
 
-      if (error) {
-        // Supabase errors have non-enumerable properties — log fields explicitly
-        console.error("Failed to fetch conversations:", {
-          message: error.message,
-          details: error.details,
-          hint: error.hint,
-          code: error.code,
-        });
+  useEffect(() => {
+    let cancelled = false;
+    const request = ++requestRef.current;
+    const sameList = loadedRef.current.key === listKey;
+    const limit = sameList ? Math.min(500, Math.max(PAGE_SIZE, loadedRef.current.count)) : PAGE_SIZE;
+    void fetchPage(listParams, null, limit).then((page) => {
+      if (cancelled || request !== requestRef.current) return;
+      setLoadedKey(listKey);
+      setMoreFailed(false);
+      if (!page) {
         setLoadError(true);
-        setLoading(false);
         return;
       }
-
       setLoadError(false);
-      onConversationsLoadedRef.current(normalizeConversations(data ?? []));
-      setLoading(false);
-    })();
-
-    return () => {
-      cancelled = true;
-    };
+      loadedRef.current = { key: listKey, count: page.rows.length };
+      setCursor(page.next);
+      onConversationsLoadedRef.current(page.rows);
+    });
+    return () => { cancelled = true; };
     // `resyncToken` is included so the parent can force a refetch when
     // the realtime channel reconnects or the tab regains focus — catches
     // up on any events sent while the WS was disconnected or throttled.
-  }, [resyncToken, retry]);
+  }, [fetchPage, listKey, listParams, resyncToken, retry]);
+
+  const loadMore = useCallback(async () => {
+    if (!cursor || loadingMore) return;
+    const request = requestRef.current;
+    setLoadingMore(true);
+    const page = await fetchPage(listParams, cursor, PAGE_SIZE);
+    setLoadingMore(false);
+    if (request !== requestRef.current) return;
+    setMoreFailed(!page);
+    if (!page) return;
+    loadedRef.current.count += page.rows.length;
+    setCursor(page.next);
+    onConversationsLoadedRef.current((previous) => {
+      const known = new Set(previous.map((c) => c.id));
+      return [...previous, ...page.rows.filter((c) => !known.has(c.id))];
+    });
+  }, [cursor, fetchPage, listParams, loadingMore]);
+
+  // Loads the next page when the end of the list scrolls into view; a fresh observer also fires when
+  // a short page leaves the end already visible.
+  const [moreSentinel, setMoreSentinel] = useState<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (!moreSentinel || moreFailed) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) void loadMore();
+    });
+    observer.observe(moreSentinel);
+    return () => observer.disconnect();
+  }, [loadMore, moreFailed, moreSentinel]);
 
   // Tag definitions for the filter picker — loaded once so labels/colours
   // stay stable regardless of which conversations happen to be loaded.
@@ -231,17 +287,19 @@ export function ConversationList({
     };
   }, []);
 
-  // Company options are derived from the loaded conversations — there's no
-  // separate companies table, and only companies with a live conversation
-  // are worth offering as an inbox filter.
-  const companies = useMemo(() => {
-    const set = new Set<string>();
-    for (const c of conversations) {
-      const co = c.contact?.company?.trim();
-      if (co) set.add(co);
-    }
-    return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [conversations]);
+  // Companies of contacts who have a chat, for the company filter.
+  const [companies, setCompanies] = useState<string[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    // shortcut: reads up to 1,000 contacts; move to a distinct-company RPC if the list misses companies.
+    void createClient().from("contacts").select("company, conversations!inner(id)").not("company", "is", null).limit(1000)
+      .then(({ data }) => {
+        if (cancelled || !data) return;
+        const set = new Set(data.map((row) => (row.company as string).trim()).filter(Boolean));
+        setCompanies([...set].sort((x, y) => x.localeCompare(y)));
+      });
+    return () => { cancelled = true; };
+  }, []);
 
   const tagsById = useMemo(() => {
     const m = new Map<string, Tag>();
@@ -274,17 +332,21 @@ export function ConversationList({
       });
     }
 
-    return result;
+    return sortInbox(result, filter);
   }, [conversations, currentPhoneResult, filter, now, phone, search, selectedTagIds, selectedCompany, wahaContacts]);
 
-  // How many chats each filter would show, so nobody has to open them one by one.
-  const counts = useMemo(() => {
-    const base = selectedTagIds.length > 0 || selectedCompany !== null
-      ? conversations.filter((c) => matchesContactFilters(c, { tagIds: selectedTagIds, company: selectedCompany }))
-      : conversations;
-    return new Map(FILTER_GROUPS.flat()
-      .map((o) => [o.value, applyInboxFilter(base, o.value, now, wahaContacts).length]));
-  }, [FILTER_GROUPS, conversations, now, selectedTagIds, selectedCompany, wahaContacts]);
+  // How many chats each filter holds, counted in the database; recounted shortly after the list changes.
+  const [counts, setCounts] = useState<ReadonlyMap<string, number>>(() => new Map());
+  useEffect(() => {
+    let cancelled = false;
+    const id = window.setTimeout(() => {
+      void createClient().rpc("inbox_conversation_counts", { p_tag_ids: selectedTagIds, p_company: selectedCompany })
+        .then(({ data, error }) => {
+          if (!cancelled && !error && data) setCounts(new Map(Object.entries(data as Record<string, number>)));
+        });
+    }, 400);
+    return () => { cancelled = true; window.clearTimeout(id); };
+  }, [conversations, now, resyncToken, selectedTagIds, selectedCompany]);
 
   const toggleTag = (id: string) => {
     setSelectedTagIds((prev) =>
@@ -376,7 +438,7 @@ export function ConversationList({
                 // Only Meta chats have a reply window, so this one shows when it has something.
                 .filter((o) => o.value !== "expiring" || filter === "expiring" || counts.get("expiring"))
                 .map((option) => {
-                  const count = counts.get(option.value) ?? 0;
+                  const count = counts.get(option.value);
                   const active = filter === option.value;
                   return (
                     <button
@@ -399,7 +461,7 @@ export function ConversationList({
                             : option.value === "needs_staff" ? "font-semibold text-red-700" : "text-muted-foreground",
                         )}
                       >
-                        {loadError || loading ? "—" : count}
+                        {count ?? "—"}
                       </span>
                     </button>
                   );
@@ -415,7 +477,7 @@ export function ConversationList({
                 statusFilter ? "border-primary bg-primary text-primary-foreground" : "border-border text-foreground hover:bg-muted",
               )}
             >
-              {statusFilter ? `${statusFilter.label} ${loadError || loading ? "—" : counts.get(statusFilter.value) ?? 0}` : t("filterStatus")}
+              {statusFilter ? `${statusFilter.label} ${counts.get(statusFilter.value) ?? "—"}` : t("filterStatus")}
               <ChevronDown className="h-3 w-3 shrink-0" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-48 border-border bg-popover">
@@ -428,7 +490,7 @@ export function ConversationList({
                 >
                   <span className="flex w-full justify-between gap-2">
                     {option.label}
-                    <span className="tabular-nums text-muted-foreground">{loadError || loading ? "—" : counts.get(option.value) ?? 0}</span>
+                    <span className="tabular-nums text-muted-foreground">{counts.get(option.value) ?? "—"}</span>
                   </span>
                 </DropdownMenuCheckboxItem>
               ))}
@@ -589,7 +651,7 @@ export function ConversationList({
         {currentPhoneResult?.data?.more && <p className="px-4 py-2 text-xs text-muted-foreground">{t("phoneSearchRefine")}</p>}
         {phone && currentPhoneResult?.data === null ? (
           <p role="alert" className="px-4 py-12 text-center text-sm text-destructive">{t("phoneSearchFailed")}</p>
-        ) : (phone ? !currentPhoneResult : loading) ? (
+        ) : (phone ? !currentPhoneResult : loading && !filtered.length) ? (
           <div className="flex items-center justify-center py-12">
             <div className="h-5 w-5 rounded-full border-2 border-primary border-t-transparent motion-safe:animate-spin" />
           </div>
@@ -625,6 +687,17 @@ export function ConversationList({
                 t={t}
               />
             ))}
+            {!phone && cursor && (
+              <button
+                ref={setMoreSentinel}
+                type="button"
+                onClick={() => void loadMore()}
+                disabled={loadingMore}
+                className={cn("px-4 py-3 text-center text-xs hover:bg-muted", moreFailed ? "text-destructive" : "text-muted-foreground")}
+              >
+                {loadingMore ? t("loadingMore") : moreFailed ? t("loadMoreFailed") : t("loadMore")}
+              </button>
+            )}
           </div>
         )}
       </ScrollArea>

@@ -41,6 +41,22 @@ export function isWindowClosing(c: Conversation, now: number): boolean {
   return closesAt > now && closesAt - now <= EXPIRING_WITHIN_MS;
 }
 
+// Lists that ask "who has waited longest" go oldest first.
+const OLDEST_FIRST: ReadonlySet<InboxFilter> = new Set(["waiting", "needs_staff", "expiring"]);
+
+/** The time a filter sorts and pages by; the same rule as public.inbox_sort_at (migration 135). */
+export function inboxSortAt(c: Conversation, filter: InboxFilter): string {
+  return (OLDEST_FIRST.has(filter) ? c.last_inbound_at : c.last_message_at) ?? c.created_at;
+}
+
+/** The order the database pages in, so rows added or moved by realtime land where a reload would put them. */
+export function sortInbox(conversations: Conversation[], filter: InboxFilter): Conversation[] {
+  const direction = OLDEST_FIRST.has(filter) ? 1 : -1;
+  return [...conversations].sort((a, b) =>
+    direction * (Date.parse(inboxSortAt(a, filter)) - Date.parse(inboxSortAt(b, filter))
+      || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)));
+}
+
 function byOldestInbound(a: Conversation, b: Conversation): number {
   return (a.last_inbound_at ?? "").localeCompare(b.last_inbound_at ?? "");
 }
